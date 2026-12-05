@@ -76,13 +76,35 @@ async function loadMe() {
 
 async function loadGame() {
   const uid = S.session.user.id;
-  const [s, cr, e] = await Promise.all([
+  const [s, cr, e, nx, rs] = await Promise.all([
     sb.from('practice_sessions').select('*').eq('user_id', uid).eq('practiced_on', todayTW()).order('created_at'),
     sb.from('creatures').select('*').eq('user_id', uid).eq('location', 'house').order('hatched_at'),
-    sb.from('eggs').select('*').eq('user_id', uid).in('status', ['basket', 'incubating']).order('created_at')
+    sb.from('eggs').select('*').eq('user_id', uid).in('status', ['basket', 'incubating']).order('created_at'),
+    sb.rpc('my_nests'),
+    sb.rpc('my_raisins')
   ]);
   for (const r of [s, cr, e]) if (r.error) throw r.error;
+  S.nestOpen = Object.fromEntries((nx.data || []).map(x => [x.practice_type, x.open]));
+  S.raisins = typeof rs.data === 'number' ? rs.data : 0;
   S.todaySessions = s.data; S.creatures = cr.data; S.eggs = e.data;
+}
+
+// ---------- avatars：夥伴就是大頭貼 ----------
+const AV = {};   // user_id -> {family_id, stage, variant_id}
+let avClass = null, avAt = 0;
+async function loadAvatars(cid) {
+  if (!cid || (avClass === cid && Date.now() - avAt < 60000)) return;
+  const { data } = await sb.rpc('class_avatars', { p_class: cid });
+  for (const k in AV) delete AV[k];
+  for (const r of data || []) AV[r.user_id] = r;
+  avClass = cid; avAt = Date.now();
+}
+function myAvatarCreature() { const p = partner(); return p ? { family_id: p.family_id, stage: p.stage, variant_id: p.variant_id } : null; }
+function avatar(uid, name, size = 44, on = false) {
+  const c = uid === (S.session && S.session.user.id) ? (myAvatarCreature() || AV[uid]) : AV[uid];
+  if (c) { const i = creatureInfo(c);
+    if (i.img) return `<span class="av pic ${on ? 'on' : ''}" style="width:${size}px;height:${size}px;background:${esc(i.fam.color)}22"><img src="${esc(i.img.replace(/^\//, ''))}" alt=""></span>`; }
+  return `<span class="av ${on ? 'on' : ''}" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .38)}px">${esc(String(name || '同').slice(0, 1))}</span>`;
 }
 
 // ---------- creatures ----------
@@ -92,20 +114,27 @@ function creatureInfo(c) {
   const fam = S.families[c.family_id] || { name_zh: '念獸', color: '#b3c4c2' };
   if (c.stage >= 4 && c.variant_id && S.variants[c.variant_id]) {
     const v = S.variants[c.variant_id];
-    return { name: v.name_zh, img: v.image_url, fam, next: null };
+    return { name: c.nickname || v.name_zh, species: v.name_zh, nick: c.nickname, img: v.image_url, fam, next: null };
   }
   const st = S.stages[c.family_id + ':' + c.stage];
   const name = st ? st.name_zh : (c.stage === 3 ? fam.name_zh : STAGE_WORD[c.stage] + fam.name_zh);
   const g = Number(c.growth_min) || 0;
   const goal = STAGE_AT[Math.min(c.stage + 1, 4)];
   const from = STAGE_AT[c.stage];
-  return { name, img: st && st.image_url, fam, next: { left: Math.max(0, Math.ceil(goal - g)), pct: Math.min(100, Math.round((g - from) / (goal - from) * 100)) } };
+  return { name: c.nickname || name, species: name, nick: c.nickname, img: st && st.image_url, fam, next: { left: Math.max(0, Math.ceil(goal - g)), pct: Math.min(100, Math.round((g - from) / (goal - from) * 100)) } };
 }
-function creatureImg(c, size) {
+const STAGE_SCALE = { 1: .5, 2: .74, 3: .92, 4: 1 };
+function creatureImg(c, size, opt = {}) {
   const i = creatureInfo(c);
-  if (i.img) return `<img src="${esc(i.img.replace(/^\//, ''))}" alt="${esc(i.name)}">`;
-  return `<div class="ph" style="background:${esc(i.fam.color)};width:${size}px;height:${size}px;font-size:${Math.round(size / 3)}px" role="img" aria-label="${esc(i.name)}">${esc(i.fam.name_zh.slice(0, 1))}</div>`;
+  const k = opt.full ? 1 : (STAGE_SCALE[c.stage] || 1);
+  const h = Math.round(size * k);
+  const inner = i.img
+    ? `<img src="${esc(i.img.replace(/^\//, ''))}" alt="${esc(i.name)}" style="width:${h}px;height:${h}px;object-fit:contain">`
+    : `<div class="ph" style="background:${esc(i.fam.color)};width:${h}px;height:${h}px;font-size:${Math.round(h / 3)}px" role="img" aria-label="${esc(i.name)}">${esc(i.fam.name_zh.slice(0, 1))}</div>`;
+  if (opt.bare) return inner;
+  return `<span class="cbox" style="width:${size}px;height:${size}px">${inner}</span>`;
 }
+const stageImgUrl = (fam, st) => { const x = S.stages[fam + ':' + st]; return x && x.image_url ? x.image_url.replace(/^\//, '') : null; };
 const partner = () => S.creatures.find(c => c.is_partner) || S.creatures[0] || null;
 const typeName = id => (S.types.find(t => t.id === id) || {}).name_zh || id;
 
@@ -170,21 +199,25 @@ async function render() {
   } catch (e) { return show(`<div class="soon">載入失敗：${esc(niceErr(e))}<br><button class="btn" data-act="reload">再試一次</button></div>`); }
   const isTeacher = S.profile.role === 'teacher';
   let r = name;
-  if (!['teacher', 'teacher-key', 'join'].includes(r) && !S.member) r = isTeacher ? 'teacher' : 'join';
+  if (chatChannel && !['chat', 'tstudent', 'teacher'].includes(r)) { sb.removeChannel(chatChannel); chatChannel = null; }
+  if (!['teacher', 'teacher-key', 'join', 'tstudent'].includes(r) && !S.member) r = isTeacher ? 'teacher' : 'join';
   if (r === '' ) r = 'today';
   const fn = routes[r] || routes.today;
-  try { const out = await fn(); if (out != null) show(out, !['join', 'teacher', 'teacher-key', 'done', 'result'].includes(r), r); }
+  try { const out = await fn(); if (out != null) show(out, !['join', 'teacher', 'teacher-key', 'tstudent', 'done', 'result'].includes(r), r); }
   catch (e) { show(`<div class="soon">出了點問題：${esc(niceErr(e))}<br><button class="btn" data-act="reload">再試一次</button></div>`); }
 }
 function show(html, nav = false, active = '') {
   $app.classList.toggle('no-nav', !nav);
   $app.innerHTML = html + (nav ? navBar(active) : '');
-  if (active === 'today') { updateTimerUI(); maybeTour(); }
+  if (active === 'today') { updateTimerUI(); maybeTour(); setTimeout(() => { if (location.hash.startsWith('#/today') || !location.hash || location.hash === '#/') maybeGreet(); }, 700); }
+  if (active === 'result') resultFx();
+  if (active === 'companion') startWander();
   window.scrollTo(0, 0);
+  if (nav) refreshBadge();
 }
 function navBar(a) {
-  const t = [['today', '今天', icon.today], ['course', '課程', icon.course], ['log', '紀錄', icon.log], ['group', '大家', icon.group], ['chat', '老師', icon.chat]];
-  const cur = { companion: 'today', rules: 'today', ws: 'log', wsview: 'log' }[a] || a;
+  const t = [['today', '今天', icon.today], ['course', '課程', icon.course], ['log', '紀錄', icon.log], ['group', '大家', icon.group], S.profile && S.profile.role === 'teacher' ? ['teacher', '後台', icon.chat] : ['chat', '老師', icon.chat]];
+  const cur = { companion: 'today', rules: 'today', me: 'today', dex: 'today', forest: 'today', ws: 'log', wsview: 'log' }[a] || a;
   return `<nav class="tabs" aria-label="主要選單">${t.map(([k, l, i]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${i}${l}</a>`).join('')}</nav>`;
 }
 
@@ -197,6 +230,7 @@ function viewLogin() {
   <div class="band center"><img class="logo big" src="img/logo.png" alt="mindfulness space 正念空間"><h1>${signup ? '建立帳號' : '歡迎回來'}</h1><div class="sub">八週正念課程 · 一起練習</div></div>
   <form class="form" data-form="login" novalidate>
     ${loginMsg}
+    ${store.get('inv', null) && signup ? '<div class="ok">你的朋友邀請你一起練習！註冊並加入班級後，你們各拿到 1 顆蛋。</div>' : ''}
     <label class="lab" for="em">Email</label>
     <input class="input" id="em" name="email" type="email" autocomplete="email" inputmode="email" required>
     <label class="lab" for="pw">密碼</label>
@@ -213,7 +247,7 @@ routes.join = () => `
   <div class="band center"><img class="logo big" src="img/logo.png" alt="mindfulness space 正念空間"><h1>歡迎來到八週正念課程</h1><div class="sub">輸入老師給的班級代碼，和同學一起練習。</div></div>
   <form class="form" data-form="join">
     <label class="lab" for="code">班級代碼</label>
-    <input class="input code" id="code" name="code" autocomplete="off" autocapitalize="characters" maxlength="10" required>
+    <input class="input code" id="code" name="code" autocomplete="off" autocapitalize="characters" maxlength="10" value="${esc(store.get('invcode', '') || '')}" required>
     <label class="lab" for="nick">在班上的稱呼</label>
     <input class="input" id="nick" name="nick" maxlength="20" value="${esc(S.profile.display_name || '')}" required>
     <div class="card hint" style="color:var(--ink2)"><b style="color:var(--ink)">誰看得到我的練習？</b><br>上課期間，只有同班同學和老師看得到。<br>結業後，你會加入校友圈，和所有結業學員一起練習。<br>每一筆紀錄，你都可以選擇「只給老師看」。</div>
@@ -230,46 +264,25 @@ routes['teacher-key'] = () => `
     <button class="btn block" type="submit">確認</button>
     <a class="link" href="#/join" style="text-align:center">返回</a>
   </form>`;
-routes.teacher = async () => {
-  if (S.profile.role !== 'teacher') return go('#/teacher-key');
-  const d = new Date(); const iso = x => x.toISOString().slice(0, 10);
-  const end = new Date(d.getTime() + 55 * 864e5);
-  return `
-  <div class="band"><div class="toprow"><img class="logo" src="img/logo.png" alt="正念空間"><button class="pill" data-act="logout" style="padding:0 14px">登出</button></div><h1>老師後台</h1><div class="sub">建立班級後，把代碼給學生就能加入。</div></div>
-  <div class="sec"><h2>我的班級</h2>
-    ${S.teaching.length ? S.teaching.map(c => `<div class="card"><div class="between"><b>${esc(c.name)}</b><span class="badge" style="font-size:16px;letter-spacing:.12em">${esc(c.code)}</span></div><div class="hint">${esc(c.schedule || '')} · ${esc(c.starts_on || '')} 到 ${esc(c.ends_on || '')}</div>
-      ${S.member && S.member.class_id === c.id ? '' : `<button class="link" data-act="teacher-join" data-code="${esc(c.code)}">我也想用這個帳號加入練習</button>`}</div>`).join('') : '<div class="empty">還沒有班級</div>'}
-    ${S.member ? '<a class="btn soft block" href="#/today">回到我的練習</a>' : ''}
-  </div>
-  <form class="sec" data-form="new-class" style="padding-bottom:20px">
-    <h2>建立新班級</h2>
-    <label class="lab" for="cn">班級名稱</label><input class="input" id="cn" name="name" placeholder="例如：2027 一月班" required>
-    <label class="lab" for="cs">上課時間</label><input class="input" id="cs" name="schedule" placeholder="例如：每週六上午">
-    <div class="grid2"><div><label class="lab" for="c1">開課</label><input class="input" id="c1" name="starts" type="date" value="${iso(d)}" required></div>
-    <div><label class="lab" for="c2">結業</label><input class="input" id="c2" name="ends" type="date" value="${iso(end)}" required></div></div>
-    <div class="hint">結業日之後，學生會自動進入校友圈。</div>
-    <button class="btn block" type="submit">建立班級</button>
-  </form>`;
-};
-
 // ---------- today ----------
 routes.today = async () => {
   await loadGame();
+  try { const pk = localStorage.getItem('ms.picknext'); if (pk && T.run === 'idle') { const t = S.types.find(x => x.id === pk); if (t) { T.type = t.id; T.min = t.suggested_min; T.off = false; saveT(); } } localStorage.removeItem('ms.picknext'); } catch {}
   if (!T.type) { T.type = S.types[0].id; T.min = S.types[0].suggested_min; saveT(); }
   const nick = (S.member && S.member.nickname) || S.profile.display_name || '';
   const hr = new Date().getHours();
   const hi = hr < 11 ? '早安' : hr < 18 ? '午安' : '晚安';
   const p = partner();
-  const pill = p ? `<a class="pill" href="#/companion" aria-label="我的小念獸 ${esc(creatureInfo(p).name)}">${creatureImg(p, 36)}${esc(creatureInfo(p).name)}</a>`
+  const pill = p ? `<a class="pill" href="#/companion" aria-label="我的小念獸 ${esc(creatureInfo(p).name)}">${creatureImg(p, 36, { full: true, bare: true })}${esc(creatureInfo(p).name)}</a>`
     : `<a class="pill" href="#/companion"><img src="img/egg.png" alt="">我的蛋</a>`;
   const kinds = new Set(S.todaySessions.map(s => s.practice_type)).size;
   const badge = kinds >= 3 ? '今天已做 ' + kinds + ' 種 · 每次 ×1.5' : kinds === 2 ? '已做 2 種，再 1 種 ×1.5' : '做 3 種不同練習 ×1.5';
   return `
   <div class="band">
     <div class="toprow"><img class="logo" src="img/logo.png" alt="mindfulness space 正念空間"><span data-tour="pill">${pill}</span></div>
-    <h1>${hi}${nick ? '，' + esc(nick) : ''}</h1>
+    <a class="mehead" href="#/me" aria-label="我的頁面">${avatar(S.session.user.id, nick, 56)}<span><h1>${hi}${nick ? '，' + esc(nick) : ''}</h1><small>我的頁面 ›</small></span></a>
     <div class="orbrow">
-      <div class="orb" id="orb"><div class="clock" id="clock">00:00</div><div class="what" id="what"></div><div class="state" id="state"></div></div>
+      <div class="orbwrap"><div class="orb" id="orb"><div class="clock" id="clock">00:00</div><div class="what" id="what"></div><div class="state" id="state"></div></div>${partner() ? `<div class="buddy" id="buddy" aria-hidden="true">${creatureImg(partner(), 64, { full: true, bare: true })}<span class="buddy-say" id="buddy-say"></span></div>` : ''}</div>
       <div><div class="bandtext" id="bandtext"></div><div class="btnrow" id="tbtns"></div></div>
     </div>
   </div>
@@ -307,6 +320,13 @@ function updateTimerUI() {
   const due = !T.off && sec >= T.min * 60;
   el('state').textContent = T.run === 'idle' ? '碼錶 · 正向計時' : T.run === 'paused' ? '暫停中' : due ? '時間到 · 可繼續' : '練習中';
   el('orb').classList.toggle('ring', T.run === 'on' && due);
+  const bd = el('buddy');
+  if (bd) {
+    bd.classList.toggle('sit', T.run === 'on' && !due); bd.classList.toggle('paused', T.run === 'paused');
+    bd.classList.toggle('done', T.run === 'on' && due); bd.classList.toggle('show', T.run !== 'idle');
+    const bs = el('buddy-say'); const msg = T.run === 'on' && due ? '時間到囉' : T.run === 'paused' ? '休息一下' : T.run === 'on' && sec < 4 ? '我陪你' : '';
+    if (bs.textContent !== msg) bs.textContent = msg; bs.classList.toggle('on', !!msg);
+  }
   let bt;
   if (T.run === 'idle') {
     const wk = currentWeek();
@@ -344,7 +364,7 @@ routes.done = () => {
     <div><h1 style="font-size:25px">練習完成</h1><div class="sub" style="font-size:14px">${esc(name)}${timed ? ' · 碼錶 ' + timed : ''}</div></div>
   </div>
   <form class="form" data-form="done">
-    ${p ? `<div class="sandcard">${creatureImg(p, 56)}<div style="font-size:14px;line-height:1.5"><b>${esc(creatureInfo(p).name)}會一起長大</b><br><span style="font-size:13px;color:var(--olive)">所有住在家裡的念獸，都會吃到這次的分鐘</span></div></div>`
+    ${p ? `<div class="sandcard">${creatureImg(p, 56, { full: true, bare: true })}<div style="font-size:14px;line-height:1.5"><b>${esc(creatureInfo(p).name)}會一起長大</b><br><span style="font-size:13px;color:var(--olive)">所有住在家裡的念獸，都會吃到這次的分鐘</span></div></div>`
       : `<div class="sandcard"><img src="img/egg.png" alt=""><div style="font-size:14px;line-height:1.5"><b>蛋正在等你</b><br><span style="font-size:13px;color:var(--olive)">這次練習會放進「${esc(t.name_zh)}巢」孵蛋</span></div></div>`}
     <div class="between"><h2 style="margin:0;font-size:17px">實際練習時間</h2>${D.timedSec != null ? `<span class="hint">碼錶：${Math.max(1, Math.round(D.timedSec / 60))} 分鐘</span>` : ''}</div>
     <div class="row">
@@ -368,59 +388,362 @@ routes.done = () => {
   </form>`;
 };
 
+const D_last_type = () => S.lastType || '';
 // ---------- result ----------
 routes.result = () => {
   const r = S.lastResult; if (!r) return go('#/today');
   const parts = [];
+  let hatchHTML = '';
   if (r.hatched) {
     const c = S.creatures.find(x => x.id === r.hatched.creature_id) || { family_id: r.hatched.family_id, stage: 1, growth_min: 0 };
     const i = creatureInfo(c);
-    parts.push(`<div class="reveal">${creatureImg(c, 180)}<h3>孵出來了！${esc(i.name)}</h3><div class="hint">${esc(i.fam.name_zh)}家族 · ${esc(i.fam.meaning || '')}</div>${r.hatched.golden ? '<span class="badge">金蛋孵出 · 稀有款機率更高</span>' : ''}</div>`);
+    hatchHTML = `<div class="hatch fam-${r.hatched.family_id}" id="hatch">
+      <div class="hatch-stage">
+        <div class="hatch-glow"></div><div class="burst" aria-hidden="true">${Array.from({ length: 14 }, (_, k) => `<i style="--a:${k * 360 / 14}deg;--d:${70 + (k % 3) * 22}px"></i>`).join('')}</div>
+        <button class="hatch-egg" id="hatch-egg" aria-label="點蛋，讓牠孵出來"><img src="img/${r.hatched.golden ? 'egg' : 'egg'}.png" alt="" id="hatch-egg-img" ${r.hatched.golden ? 'style="filter:sepia(.6) saturate(2.2)"' : ''}></button>
+        <div class="hatch-baby">${creatureImg(c, 200, { bare: true })}</div>
+      </div>
+      <div class="hatch-text" id="hatch-text"><h3>蛋在動！</h3><div class="hint">輕輕點蛋三下，幫牠出來</div></div>
+      <div class="hatch-done"><h3>孵出來了！${esc(i.name)}</h3><div class="hint">${esc(i.fam.name_zh)}家族 · ${esc(i.fam.meaning || '')}</div>${r.hatched.golden ? '<span class="badge">金蛋孵出 · 稀有款機率更高</span>' : ''}<div class="hint" style="margin-top:6px">${esc(famOf(r.hatched.family_id).hatch)}。牠會跟著你的每一次練習慢慢長大。</div></div>
+    </div>`;
   }
   for (const u of r.stage_ups || []) {
     const c = S.creatures.find(x => x.id === u.creature_id);
     if (!c) continue;
     const i = creatureInfo(c);
-    const final = u.to === 4;
-    parts.push(`<div class="reveal">${creatureImg(c, 180)}<h3>${final ? '最終型態！' : '長大了！'}${esc(i.name)}</h3>${final && S.variants[c.variant_id] ? `<div class="hint">${esc(S.variants[c.variant_id].concept)} · ${({ common: '普通', uncommon: '少見', rare: '稀有' })[S.variants[c.variant_id].rarity]}</div>` : ''}</div>`);
+    const final = u.to === 4; const v = final && S.variants[c.variant_id];
+    const fromImg = stageImgUrl(c.family_id, u.from);
+    const st = S.stages[c.family_id + ':' + u.from]; const oldName = st ? st.name_zh : i.fam.name_zh;
+    const fromK = STAGE_SCALE[u.from] || 1, toK = STAGE_SCALE[u.to] || 1;
+    const rar = v ? v.rarity : '';
+    parts.push(`<div class="grow fam-${c.family_id} ${final ? 'final' : ''} ${rar}" style="--from:${fromK / toK}">
+      <div class="grow-stage">
+        <div class="hatch-glow"></div><i class="ring"></i>
+        <div class="burst" aria-hidden="true">${Array.from({ length: final ? 22 : 16 }, (_, k) => `<i style="--a:${k * 360 / (final ? 22 : 16)}deg;--d:${80 + (k % 4) * 22}px"></i>`).join('')}</div>
+        <button class="grow-old" aria-label="點${esc(oldName)}，讓牠長大">${fromImg ? `<img src="${esc(fromImg)}" alt="" style="width:${Math.round(200 * fromK)}px;height:${Math.round(200 * fromK)}px">` : creatureImg({ ...c, stage: u.from }, Math.round(200 * fromK), { bare: true, full: true })}</button>
+        <div class="grow-new">${creatureImg(c, 200, { bare: true })}</div>
+        <div class="twinkles" aria-hidden="true">${Array.from({ length: 7 }, (_, k) => `<i style="left:${10 + k * 13}%;top:${15 + (k * 37) % 60}%;animation-delay:${(k * .35).toFixed(2)}s">✦</i>`).join('')}</div>
+      </div>
+      <div class="grow-pre"><h3>咦？${esc(oldName)}在發光…</h3><div class="hint">${final ? '牠好像要變成最後的樣子了！' : ''}點牠一下</div></div>
+      <div class="grow-post"><h3>${i.nick ? esc(i.nick) + (final ? ' 變成了' : ' 長成了') + esc(i.species) + '！' : (final ? '最終型態！' : '長大了！') + esc(i.species)}</h3>
+        ${v ? `<span class="rarity">${({ common: '普通', uncommon: '少見 ✦', rare: '稀有 ✦✦' })[v.rarity]}</span><div class="hint" style="margin-top:6px">${esc(v.concept)}</div><p style="font-size:15px;line-height:1.7;text-align:left">${esc(v.story)}</p>` : `<div class="hint">${esc(famOf(c.family_id).grow)}。${i.next ? '下一次長大，還要 ' + i.next.left + ' 分鐘' : ''}</div>`}</div>
+    </div>`);
   }
-  const egg = r.egg ? `<div class="card"><div class="between"><b>${esc(typeName(r.egg.nest))}巢的蛋</b><span class="hint">${r.hatched ? '已孵化' : Math.floor(r.egg.progress_min) + '／40 分鐘'}</span></div><div class="bar" style="margin-top:8px"><i style="width:${Math.min(100, r.egg.progress_min / 40 * 100)}%"></i></div></div>`
-    : `<div class="card hint">籃子裡沒有蛋了。完成任務、或每練習 2 天，就會拿到新的蛋。</div>`;
+  const egg = r.egg && !r.hatched ? `<div class="card"><div class="between"><b>${esc(typeName(r.egg.nest))}巢的蛋</b><span class="hint">${Math.floor(r.egg.progress_min)}／40 分鐘</span></div><div class="bar" style="margin-top:8px"><i style="width:${Math.min(100, r.egg.progress_min / 40 * 100)}%"></i></div></div>`
+    : !r.egg && r.nest_open && r.basket > 0 ? `<div class="sandcard" style="flex-direction:column;align-items:stretch;text-align:center"><div style="font-size:16px;line-height:1.6"><b>${esc(typeName(r.egg ? r.egg.nest : D_last_type()))}巢</b>是空的，要放一顆蛋進去嗎？<br><span style="font-size:14px">之後每次做這個練習，就會幫牠保溫。</span></div><button class="btn" data-act="place-egg-r" data-id="${esc(D_last_type())}">放一顆蛋</button></div>`
+    : '';
+  const pi = partner() && creatureInfo(partner());
   return `
   <div class="band center"><h1>${r.multiplier > 1 ? '×1.5 加成！' : '記錄好了'}</h1><div class="sub">這次算 ${Number(r.credited_min)} 分鐘${r.multiplier > 1 ? '（今天做了 ' + r.types_today + ' 種練習）' : ''}</div></div>
   <div class="sec">
-    ${parts.join('')}
-    ${egg}
-    ${r.new_eggs ? `<div class="sandcard"><img src="img/egg.png" alt=""><div><b>拿到 ${r.new_eggs} 顆新蛋</b><br><span style="font-size:13px">練習滿 2 天的獎勵，已放進籃子</span></div></div>` : ''}
-    ${!parts.length && partner() ? `<div class="sandcard">${creatureImg(partner(), 56)}<div style="font-size:14px"><b>${esc(creatureInfo(partner()).name)}吃飽了 +${Number(r.credited_min)} 分鐘</b>${creatureInfo(partner()).next ? `<br><span style="font-size:13px">再 ${creatureInfo(partner()).next.left} 分鐘就會長大</span>` : ''}</div></div>` : ''}
-    <a class="btn block" href="#/today">回到今天</a>
-    <a class="btn soft block" href="#/companion">看我的念獸</a>
-    <div style="height:16px"></div>
+    ${hatchHTML}
+    <div id="after" ${r.hatched ? 'class="wait"' : ''}>
+      ${parts.join('')}
+      ${egg}
+      ${r.new_eggs ? `<div class="sandcard"><img src="img/egg.png" alt=""><div><b>拿到 ${r.new_eggs} 顆新蛋</b><br><span style="font-size:13px">練習滿 2 天的獎勵，已放進籃子</span></div></div>` : ''}
+      ${!parts.length && !r.hatched && pi ? `<div class="sandcard">${creatureImg(partner(), 56, { full: true, bare: true })}<div style="font-size:14px"><b>${esc(pi.name)}吃飽了 +${Number(r.credited_min)} 分鐘</b>${pi.next ? `<br><span style="font-size:13px">再 ${pi.next.left} 分鐘就會長大</span>` : ''}</div></div>` : ''}
+      ${S.lastType === 'eating' ? `<div class="sandcard raisin-card">${RAISIN}<div><b>拿到 1 顆葡萄乾</b><br><span style="font-size:15px">到「我的念獸」，可以餵給念獸當點心</span></div></div>` : ''}
+      <a class="btn block" href="#/today">回到今天</a>
+      <a class="btn soft block" href="#/companion">看我的念獸</a>
+      <div style="height:16px"></div>
+    </div>
   </div>`;
 };
+function resultFx() {
+  const h = document.getElementById('hatch');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reveal = () => {
+    h.classList.add('open');
+    if (navigator.vibrate) navigator.vibrate([30, 40, 80]);
+    setTimeout(() => { document.getElementById('after')?.classList.remove('wait'); grows(); }, 1400);
+  };
+  const grows = () => document.querySelectorAll('.grow').forEach((g, k) => {
+    g.classList.add('ready');
+    if (k === 0) setTimeout(() => g.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' }), 300);
+    const go = () => {
+      if (g.classList.contains('charge')) return;
+      g.classList.add('charge');
+      if (navigator.vibrate) navigator.vibrate([20, 60, 20, 60, 20]);
+      setTimeout(() => { g.classList.add('pop'); if (navigator.vibrate) navigator.vibrate(g.classList.contains('final') ? [60, 50, 120] : 60); }, reduce ? 0 : 1500);
+    };
+    g.querySelector('.grow-old').addEventListener('click', go);
+  });
+  if (h) {
+    let taps = 0;
+    const egg = document.getElementById('hatch-egg');
+    const hintEl = h.querySelector('#hatch-text .hint');
+    if (reduce) { reveal(); }
+    egg.addEventListener('click', () => {
+      if (h.classList.contains('open')) return;
+      taps++;
+      egg.classList.remove('shake'); void egg.offsetWidth; egg.classList.add('shake');
+      egg.style.setProperty('--amp', (4 + taps * 4) + 'deg');
+      if (navigator.vibrate) navigator.vibrate(25 * taps);
+      if (taps === 1) hintEl.textContent = '再點兩下…';
+      if (taps === 2) { document.getElementById('hatch-egg-img').src = 'img/egg-crack.png'; hintEl.textContent = '裂開了！再一下…'; h.classList.add('cracked'); }
+      if (taps >= 3) setTimeout(reveal, 350);
+    });
+    setTimeout(() => { if (!taps) egg.classList.add('idle'); }, 600);
+  }
+  else grows();
+}
 
 // ---------- companion ----------
 routes.companion = async () => {
   await loadGame();
-  const p = partner();
   const nests = S.eggs.filter(e => e.status === 'incubating');
   const basket = S.eggs.filter(e => e.status === 'basket');
-  const pi = p && creatureInfo(p);
+  const bagN = S.creatures.filter(c => c.shown === false).length;
   return `
   <div class="band"><div class="toprow"><a class="pill" href="#/today" style="padding:0 14px">‹ 今天</a><a class="pill" href="#/rules" style="padding:0 14px">怎麼玩？</a></div><h1>我的念獸</h1></div>
   <div class="sec">
-    ${hint('companion', '這裡是你的念獸、正在孵的蛋，和本週任務。完成任務記得按「領取」拿蛋。看不懂規則，點右上角「怎麼玩？」。')}
-    ${p ? `<div class="reveal" style="padding:0">${creatureImg(p, 180)}<h3>${esc(pi.name)}</h3><div class="hint">我的夥伴 · ${esc(pi.fam.name_zh)}家族</div>
-      ${pi.next ? `<div style="width:100%;max-width:280px"><div class="bar"><i style="width:${pi.next.pct}%"></i></div><div class="hint" style="margin-top:4px">再 ${pi.next.left} 分鐘長大</div></div>` : '<span class="badge">最終型態</span>'}</div>`
-      : '<div class="empty">還沒有念獸。練習會幫蛋保溫，滿 40 分鐘就會孵化。</div>'}
-    <h2>孵蛋中</h2>
-    ${nests.length ? nests.map(e => `<div class="nest"><img src="img/${e.progress_min > 20 ? 'egg-crack' : 'egg'}.png" alt=""><div class="nm">${esc(typeName(e.nest_practice_type))}巢${e.golden ? ' ✦' : ''}</div><div class="bar"><i style="width:${Math.min(100, e.progress_min / 40 * 100)}%"></i></div><span class="hint">${Math.floor(e.progress_min)}/40</span></div>`).join('') : '<div class="hint">做任何一種練習，蛋就會自動放進那個練習的巢。</div>'}
-    <div class="hint">籃子裡還有 ${basket.length} 顆蛋${basket.some(e => e.golden) ? '（含金蛋）' : ''}。</div>
-    <h2>住在家裡的念獸</h2>
-    ${S.creatures.length ? `<div class="grid2">${S.creatures.map(c => { const i = creatureInfo(c); return `<button class="cre ${c.is_partner ? 'partner' : ''}" data-act="partner" data-id="${c.id}" aria-label="${esc(i.name)}${c.is_partner ? '，目前的夥伴' : '，設為夥伴'}">${creatureImg(c, 100)}<b>${esc(i.name)}</b><small>${c.is_partner ? '夥伴' : i.next ? '再 ' + i.next.left + ' 分鐘長大' : '最終型態'}</small></button>`; }).join('')}</div><div class="hint">點一下，換一位夥伴陪你練習。所有念獸都會一起長大。</div>` : ''}
+    ${hint('companion', '念獸的家：點一下打招呼，連點兩下看牠的卡片；用手指慢慢摸牠；按住不放可以把牠抓起來換位置。右上角的背包可以看全部念獸。')}
+    ${S.creatures.length ? homeScene(bagN) : '<div class="empty">孵出來的念獸會住在這裡。先到下面的大巢放一顆蛋吧。</div>'}
+    <h2>孵蛋的大巢</h2>
+    <div class="hint">點空的巢放一顆蛋，之後做那種練習就會幫蛋保溫，滿 40 分鐘孵化。</div>
+    ${nestScene(nests)}
+    <div class="nestlist">${S.types.map(t => { const e = nests.find(x => x.nest_practice_type === t.id); const fam = S.families[t.family_id] || {};
+      return `<button class="nrow ${e ? 'on' : ''}" data-act="nest" data-id="${t.id}"><b>${esc(t.name_zh)}巢</b><span class="hint">孵出${esc(fam.name_zh || '')}</span><span class="nrow-v">${e ? Math.floor(e.progress_min) + '／40' : S.nestOpen && S.nestOpen[t.id] === false ? '長大中' : basket.length ? '可放蛋' : '空'}</span></button>`; }).join('')}</div>
+    <div class="hint">籃子裡還有 <b>${basket.length}</b> 顆蛋${basket.some(e => e.golden) ? '（含金蛋）' : ''}。${basket.length ? '' : '完成任務、或每練習 2 天，就會拿到新的蛋。'}</div>
     ${await tasksHTML()}
-    <div class="hint" style="margin-top:4px">圖鑑、巢、森林會在下一批開放。</div>
+    <div class="dexlinks"><a class="dexlink" href="#/dex"><b>念獸圖鑑</b><span>看你遇到過的念獸和牠們的故事</span></a><a class="dexlink forest" href="#/forest"><b>班級森林</b><span>同學放回森林的念獸和留言</span></a></div>
     <div style="height:12px"></div>
+  </div>`;
+};
+
+// ---------- 葡萄乾點心（MBSR 葡萄乾練習） ----------
+const RAISIN = '<svg class="raisin-ic" viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="21" rx="15" ry="12" fill="#6b3f4a"/><path d="M9 17c4 2 7-1 11 1s8 3 12 0M8 23c5 1 8-2 12 0s8 2 13-1M12 29c4-1 7 1 10 0s6 0 9-2" stroke="#4a2731" stroke-width="2" fill="none" stroke-linecap="round"/><ellipse cx="14" cy="15" rx="4" ry="2" fill="#a77382" opacity=".7"/></svg>';
+const EAT = {
+  shishi: '慢慢嚼……好甜，像山上的陽光',
+  huhu: '香香的味道，跟著呼吸飄進來了',
+  guangguang: '甜甜的，從舌尖一路亮到肚子',
+  liuliu: '軟軟皺皺的，跟我一樣會彎',
+  gengen: '一口、一口，踏踏實實的甜',
+  chacha: '嗯～跟好茶一樣會回甘',
+  shuishui: '咕嚕～甜甜的，化成一灘水了'
+};
+const EAT_STEPS = ['先看一看…皺皺的', '聞一聞…', '放進嘴裡，先不要咬', '慢慢嚼…'];
+function raisinSheet() {
+  const list = S.creatures.filter(c => c.shown !== false);
+  const n = S.raisins || 0;
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet bag" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+    <div class="raisin-big">${RAISIN}</div><h3 id="sheet-h">葡萄乾點心 × ${n}</h3>
+    ${n ? `<div class="hint" style="font-size:16px">要給誰吃？牠會像正念飲食一樣，慢慢看、慢慢聞、慢慢吃。</div>
+      <div class="baggrid">${list.map(c => { const i = creatureInfo(c);
+        return `<div class="bagcell"><button class="bagpic" data-feed="${c.id}" aria-label="給${esc(i.name)}吃">${creatureImg(c, 84)}</button><b>${esc(i.name)}</b><button class="bagtoggle" data-feed="${c.id}">給牠吃</button></div>`; }).join('')}</div>`
+      : `<p style="font-size:17px">葡萄乾吃完了。</p>`}
+    <div class="card" style="font-size:16px;line-height:1.6;text-align:left">每做一次<b>正念飲食</b>，就會拿到 1 顆葡萄乾。<br>就像課堂上的葡萄乾練習：吃東西的時候，好好看、好好聞、好好嚐。</div>
+    <div class="hint">葡萄乾是點心，不會讓念獸長大，是陪牠的小時光。</div>
+    <button class="btn soft block" data-sheet="close">關閉</button></div>`;
+  document.body.appendChild(o); o.querySelector('[data-sheet=close]').focus();
+  o.addEventListener('click', async ev => {
+    const t = ev.target.closest('[data-feed]');
+    if (t) { t.disabled = true; o.remove(); feedRaisin(t.dataset.feed); return; }
+    if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove();
+  });
+}
+async function feedRaisin(id) {
+  const { data, error } = await sb.rpc('feed_raisin', { p_creature: id });
+  if (error) return toast(niceErr(error));
+  S.raisins = Math.max(0, (S.raisins || 0) - 1);
+  const btn = document.querySelector('.raisinbtn b'); if (btn) btn.textContent = S.raisins;
+  const c = S.creatures.find(x => x.id === id); const i = creatureInfo(c);
+  const el = document.querySelector(`.scene.home .hmon[data-id="${id}"]`);
+  const done = () => toast(`${i.name} 吃了${data > 1 ? '第 ' + data + ' 顆' : '第一顆'}葡萄乾 ♡`);
+  if (!el) return done();
+  el.dataset.busy = '1'; el.classList.remove('walk'); el.classList.add('eating');
+  { const cs = getComputedStyle(el); el.style.transition = 'none'; el.style.left = cs.left; el.style.top = cs.top; el.style.height = cs.height; }
+  const r = document.createElement('span'); r.className = 'raisin-fly'; r.innerHTML = RAISIN; el.appendChild(r);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const steps = [...EAT_STEPS, famOf(c.family_id) && EAT[c.family_id] || '好甜！'];
+  const gap = reduce ? 1200 : 1300;
+  steps.forEach((txt, k) => setTimeout(() => {
+    bubble(el, txt, k === steps.length - 1 ? 'eat big' : 'eat');
+    if (k === 3) { el.classList.add('munch'); r.remove(); }
+    if (k === steps.length - 1) { el.classList.remove('munch'); sparkle(el, 5, '♡'); if (el.dataset.var) emitVfx(el, 4); if (navigator.vibrate) navigator.vibrate([20, 60, 20]); }
+  }, k * gap));
+  setTimeout(() => { el.classList.remove('eating'); delete el.dataset.busy; done(); }, steps.length * gap + 600);
+}
+
+// ---------- 夥伴每天的問候 ----------
+const greetKey = () => 'greet.' + S.session.user.id;
+async function maybeGreet() {
+  if (!store.get(tourKey(), null) || T.run !== 'idle' || document.getElementById('sheet') || document.getElementById('tour')) return;
+  const today = todayTW();
+  if (store.get(greetKey(), null) === today) return;
+  const p = partner(); if (!p) return;
+  store.set(greetKey(), today);
+  const y = addDays(today, -1);
+  const { data } = await sb.from('practice_sessions').select('practiced_on,actual_min,practice_type').eq('user_id', S.session.user.id).lt('practiced_on', today).order('practiced_on', { ascending: false }).limit(30);
+  const rows = data || [];
+  const yd = rows.filter(r => r.practiced_on === y);
+  const ymin = yd.reduce((a, r) => a + (r.actual_min || 0), 0);
+  const last = rows[0] && rows[0].practiced_on;
+  const gapDays = last ? Math.round((new Date(today) - new Date(last)) / 864e5) : null;
+  if (!(location.hash.startsWith('#/today') || !location.hash || location.hash === '#/') || document.getElementById('sheet')) return;
+  const i = creatureInfo(p); const fam = famOf(p.family_id);
+  const hr = new Date().getHours(); const hi = hr < 11 ? '早安' : hr < 18 ? '午安' : '晚安';
+  let line;
+  if (yd.length) line = `昨天你練了 <b>${ymin} 分鐘</b>${new Set(yd.map(r => r.practice_type)).size > 1 ? '，還做了 ' + new Set(yd.map(r => r.practice_type)).size + ' 種練習' : ''}。謝謝你，我又長大一點了。`;
+  else if (gapDays && gapDays <= 3) line = `昨天休息了一天，沒關係。休息也是照顧自己。`;
+  else if (gapDays) line = `好久不見，我好想你！不用補，今天從一分鐘開始就好。`;
+  else line = `我是你的夥伴。今天想一起練習嗎？`;
+  const v = p.stage >= 4 && S.variants[p.variant_id];
+  const tip = v ? `<div class="greet-tip"><b>今天試試看：</b>${esc(v.try_text)}</div>`
+    : i.next && i.next.left > 0 ? `<div class="hint" style="font-size:16px">再 <b>${i.next.left} 分鐘</b>，我就會長大了。</div>` : '';
+  const say = fam.say[Math.floor(Math.random() * fam.say.length)];
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet greet fam-${p.family_id}" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+    <div class="greet-pic">${creatureImg(p, 170, { full: true, bare: true })}<span class="greet-say">${esc(say)}</span></div>
+    <h3 id="sheet-h">${hi}！我是${esc(i.name)}</h3>
+    <p class="greet-line">${line}</p>
+    ${tip}
+    <button class="btn block" data-sheet="close">好，今天一起練習</button></div>`;
+  document.body.appendChild(o); o.querySelector('[data-sheet=close]').focus();
+  if (navigator.vibrate) navigator.vibrate(15);
+  o.addEventListener('click', ev => { if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
+}
+
+// ---------- 我的 ----------
+routes.me = async () => {
+  await loadGame();
+  const me = S.session.user.id;
+  const nick = (S.member && S.member.nickname) || S.profile.display_name || '';
+  const p = partner();
+  const inv = await sb.rpc('my_invites');
+  const n = inv.error ? 0 : inv.data;
+  const code = S.klass ? S.klass.code : '';
+  return `
+  <div class="band center"><div class="toprow" style="width:100%"><a class="pill" href="#/today" style="padding:0 14px">‹ 今天</a></div>
+    <button class="mebig" data-act="me-partner" aria-label="換大頭貼（換夥伴）">${avatar(me, nick, 120)}<span class="mebig-tag">換</span></button>
+    <h1 id="me-name">${esc(nick || '還沒取名字')}</h1>
+    <div class="sub">${esc(S.klass ? S.klass.name : '')}</div></div>
+  <div class="sec">
+    <h2>我的名字</h2>
+    <div class="hint" style="font-size:16px">同學和老師看到的就是這個名字。</div>
+    <form class="row" data-form="myname" style="gap:8px"><input class="input" name="n" maxlength="12" value="${esc(nick)}" aria-label="我的名字" style="font-size:19px"><button class="btn" style="flex:none">儲存</button></form>
+
+    <h2>我的大頭貼</h2>
+    <div class="card me-av">${p ? `${creatureImg(p, 88, { full: true })}<div><b style="font-size:18px">${esc(creatureInfo(p).name)}</b><div class="hint" style="font-size:16px">你的夥伴就是你的大頭貼。在「大家」、和老師的對話、老師的名單裡，都會看到牠。</div></div>`
+      : `<img src="img/egg.png" alt="" style="width:70px"><div class="hint" style="font-size:16px">孵出第一隻念獸後，牠就會成為你的夥伴和大頭貼。</div>`}</div>
+    ${S.creatures.length > 1 ? `<button class="btn soft block" data-act="me-partner">換一位夥伴</button>` : ''}
+
+    <h2>邀請朋友一起練習</h2>
+    <div class="card invite">
+      <div style="font-size:17px;line-height:1.6">朋友用你的連結註冊、加入班級後，<b>你和朋友各拿到 1 顆蛋</b>。</div>
+      <div class="hint" style="font-size:15px">朋友也要是這個班的同學，才能加入班級。${code ? '班級代碼：<b>' + esc(code) + '</b>' : ''}</div>
+      <button class="btn block" data-act="invite">分享邀請連結</button>
+      <div class="hint" style="font-size:16px">${n ? '已經有 <b>' + n + '</b> 位朋友接受你的邀請 ♡' : '還沒有朋友用你的連結加入。'}</div>
+    </div>
+
+    <h2>其他</h2>
+    <a class="btn soft block" href="#/rules">怎麼養念獸（規則）</a>
+    <button class="btn soft block" data-act="replay-tour">重看操作教學</button>
+    <button class="btn soft block" data-act="logout">登出</button>
+    <div class="hint" style="text-align:center">${esc(S.session.user.email || '')}</div>
+    <div style="height:16px"></div>
+  </div>`;
+};
+function partnerSheet() {
+  const all = [...S.creatures].sort((a, b) => (b.is_partner - a.is_partner) || String(a.hatched_at).localeCompare(String(b.hatched_at)));
+  if (!all.length) return toast('孵出第一隻念獸後就能選夥伴');
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet bag" role="dialog" aria-modal="true" aria-labelledby="sheet-h"><h3 id="sheet-h">選一位夥伴</h3>
+    <div class="hint" style="font-size:16px">夥伴會陪你練習，也是你的大頭貼。</div>
+    <div class="baggrid">${all.map(c => { const i = creatureInfo(c);
+      return `<div class="bagcell ${c.is_partner ? 'home' : ''}"><button class="bagpic" data-pick="${c.id}" aria-label="選${esc(i.name)}">${creatureImg(c, 84)}</button><b>${esc(i.name)}</b>${c.is_partner ? '<span class="bagtag">現在的夥伴</span>' : `<button class="bagtoggle" data-pick="${c.id}">選牠</button>`}</div>`; }).join('')}</div>
+    <button class="btn soft block" data-sheet="close">關閉</button></div>`;
+  document.body.appendChild(o); o.querySelector('[data-sheet=close]').focus();
+  o.addEventListener('click', async ev => {
+    const t = ev.target.closest('[data-pick]');
+    if (t) { const c = S.creatures.find(x => x.id === t.dataset.pick); if (c.is_partner) return;
+      const { error } = await sb.rpc('set_partner', { p_creature: c.id }); if (error) return toast(niceErr(error));
+      S.creatures.forEach(x => x.is_partner = x.id === c.id); c.shown = true; avAt = 0; o.remove(); toast(creatureInfo(c).name + ' 成為你的夥伴'); render(); return; }
+    if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove();
+  });
+}
+async function shareInvite() {
+  const url = location.origin + location.pathname + '#/join?code=' + encodeURIComponent((S.klass && S.klass.code) || '') + '&inv=' + S.session.user.id;
+  const text = '我在正念空間的八週課程練習，用這個連結加入，我們各拿到一顆念獸蛋：';
+  try { if (navigator.share) { await navigator.share({ title: '一起練習正念', text, url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text + url); toast('邀請連結已複製，貼給朋友就可以了'); }
+  catch { prompt('複製這個連結傳給朋友：', url); }
+}
+
+// ---------- 圖鑑 ----------
+const RARITY_ZH = { common: '普通', uncommon: '少見', rare: '稀有' };
+let DEX = null;
+async function loadDex() {
+  const { data, error } = await sb.from('creatures').select('family_id,stage,variant_id').eq('user_id', S.session.user.id);
+  if (error) throw error;
+  const seen = {}, top = {};
+  for (const c of data) { top[c.family_id] = Math.max(top[c.family_id] || 0, c.stage); if (c.variant_id && c.stage >= 4) seen[c.variant_id] = (seen[c.variant_id] || 0) + 1; }
+  DEX = { seen, top };
+}
+routes.dex = async () => {
+  await loadDex();
+  const fams = Object.values(S.families).sort((a, b) => a.sort - b.sort);
+  const allV = Object.values(S.variants);
+  const got = Object.keys(DEX.seen).length;
+  const sections = fams.map(f => {
+    const vs = allV.filter(v => v.family_id === f.id).sort((a, b) => a.sort - b.sort);
+    const top = DEX.top[f.id] || 0;
+    const stages = [1, 2, 3].map(n => { const st = S.stages[f.id + ':' + n]; const on = top >= n;
+      return `<div class="dexstage ${on ? '' : 'locked'}">${st && st.image_url ? `<img src="${esc(st.image_url.replace(/^\//, ''))}" alt="${on ? esc(st.name_zh) : '還沒遇到'}">` : '<div class="dexsoon">…</div>'}<small>${on && st ? esc(st.name_zh) : '？？？'}</small></div>`; }).join('<span class="dexarrow" aria-hidden="true">›</span>');
+    const finals = vs.length ? vs.map(v => { const n = DEX.seen[v.id] || 0;
+      return `<button class="dexcard r-${v.rarity} ${n ? '' : 'locked'}" data-act="dex-v" data-id="${esc(v.id)}" aria-label="${n ? esc(v.name_zh) : '還沒遇到的' + RARITY_ZH[v.rarity] + '款'}"><span class="dexpic"><img src="${esc(v.image_url.replace(/^\//, ''))}" alt="" loading="lazy"></span><b>${n ? esc(v.name_zh) : '？？？'}</b><span class="dexr">${RARITY_ZH[v.rarity]}${n > 1 ? ' ×' + n : ''}</span></button>`; }).join('')
+      : '<div class="hint" style="grid-column:1/-1">這個家族的念獸還在路上，敬請期待。</div>';
+    const fgot = vs.filter(v => DEX.seen[v.id]).length;
+    return `<section class="dexfam" style="--fc:${esc(f.color)}"><div class="dexhead"><h2>${esc(f.name_zh)}家族</h2><span class="badge">${fgot}／${vs.length || '—'}</span></div>
+      <div class="hint" style="font-size:16px">${esc(f.meaning)}</div>
+      <div class="dexstages">${stages}</div>
+      <div class="dexgrid">${finals}</div></section>`;
+  }).join('');
+  return `
+  <div class="band"><div class="toprow"><a class="pill" href="#/companion" style="padding:0 14px">‹ 我的念獸</a></div><h1>念獸圖鑑</h1><div class="sub">你已經遇到 <b>${got}</b> 款最終型態，總共 ${allV.length} 款。</div></div>
+  <div class="sec">
+    ${hint('dex', '長到最終型態的念獸會出現在這裡。點一下可以看牠的故事，和一個今天就能試的小練習。灰色的是還沒遇到的。')}
+    ${sections}
+    <div style="height:16px"></div>
+  </div>`;
+};
+function dexSheet(id) {
+  const v = S.variants[id]; if (!v) return;
+  const n = (DEX && DEX.seen[id]) || 0; const f = S.families[v.family_id] || {};
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+    <div class="mon-big ${n ? '' : 'dex-shadow'}"><img src="${esc(v.image_url.replace(/^\//, ''))}" alt="" style="width:200px;height:200px;object-fit:contain"></div>
+    <h3 id="sheet-h">${n ? esc(v.name_zh) : '還沒遇到'}</h3>
+    <div><span class="dexr big r-${v.rarity}">${RARITY_ZH[v.rarity]}</span> <span class="hint" style="font-size:16px">${esc(f.name_zh || '')}家族</span></div>
+    ${n ? `<p style="font-size:17px"><b>${esc(v.concept)}</b></p><p style="font-size:17px;text-align:left">${esc(v.story)}</p><p style="font-size:17px;text-align:left"><b>試試看：</b>${esc(v.try_text)}</p><div class="hint" style="font-size:15px">你有 ${n} 隻</div>`
+        : `<p style="font-size:17px">繼續做${esc(f.name_zh || '')}家族的練習，把${esc(f.name_zh || '')}養到最終型態，就有機會遇到牠。</p>`}
+    <button class="btn soft block" data-sheet="close">知道了</button></div>`;
+  document.body.appendChild(o); o.querySelector('[data-sheet=close]').focus();
+  o.addEventListener('click', ev => { if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
+}
+
+// ---------- 班級森林 ----------
+routes.forest = async () => {
+  const cid = S.klass ? S.klass.id : (S.teaching[0] || {}).id;
+  if (!cid) return `<div class="band"><div class="toprow"><a class="pill" href="#/companion" style="padding:0 14px">‹ 我的念獸</a></div><h1>班級森林</h1></div><div class="sec"><div class="empty">加入班級之後，就能看到班上的森林。</div></div>`;
+  const [cr, mem] = await Promise.all([
+    sb.from('creatures').select('id,user_id,family_id,stage,variant_id,nickname,release_message,released_at').eq('location', 'forest').eq('forest_class_id', cid).order('released_at', { ascending: false }),
+    sb.from('class_members').select('user_id,nickname').eq('class_id', cid)]);
+  if (cr.error) throw cr.error;
+  const who = Object.fromEntries((mem.data || []).map(m => [m.user_id, m.nickname]));
+  const me = S.session.user.id;
+  const list = cr.data || [];
+  const cards = list.map((c, k) => { const i = creatureInfo(c);
+    return `<article class="fcard" style="--d:${(k % 5) * .7}s"><div class="fpic">${creatureImg(c, 120, { full: true, bare: true })}</div>
+      <div class="fbody"><b>${esc(i.name)}</b><small>${c.user_id === me ? '你' : esc(who[c.user_id] || '同學')}放回森林 · ${ago(c.released_at)}</small>
+      ${c.release_message ? `<p class="fmsg">「${esc(c.release_message)}」</p>` : ''}</div></article>`; }).join('');
+  return `
+  <div class="band forestband"><div class="toprow"><a class="pill" href="#/companion" style="padding:0 14px">‹ 我的念獸</a></div><h1>班級森林</h1><div class="sub">${esc((S.klass || S.teaching[0] || {}).name || '')} · ${list.length} 隻念獸住在這裡</div></div>
+  <div class="sec">
+    ${hint('forest', '拿到重複的最終型態，可以把其中一隻放回森林，留一句話給同學。在念獸的卡片裡就能找到「放回森林」。')}
+    ${list.length ? `<div class="forest">${cards}</div>` : '<div class="empty">森林還很安靜。等有同學拿到重複的念獸，就會把牠放回這裡。</div>'}
+    <div style="height:16px"></div>
   </div>`;
 };
 
@@ -432,12 +755,13 @@ routes.rules = () => {
   <div class="band"><div class="toprow"><a class="pill" href="#/companion" style="padding:0 14px">‹ 我的念獸</a></div><h1>怎麼養小念獸</h1><div class="sub">練習本身才是重點，念獸只是陪你一起長大。</div></div>
   <div class="sec">
     <h2>1. 蛋從哪裡來</h2>
-    <div class="card" style="font-size:14px">${rows([['第一次加入班級', '3 顆'], ['每練習 2 天（不用連續）', '+1 顆'], ['完成一個本週任務', '+1 顆'], ['完成本月任務', '大多是金蛋'], ['邀請朋友一起練習', '你和朋友各 +1 顆']])}</div>
+    <div class="card" style="font-size:14px">${rows([['第一次加入班級', '3 顆'], ['每練習 2 天（不用連續）', '+1 顆'], ['完成一個本週任務', '+1 顆'], ['完成本月任務', '大多是金蛋'], ['邀請朋友（在「我的頁面」分享連結）', '你和朋友各 +1 顆']])}</div>
 
     <h2>2. 孵蛋</h2>
-    <div class="hint" style="color:var(--ink2)">做哪一種練習，蛋就會自動放進那種練習的巢，不用自己選。每個巢一次孵一顆蛋，七個巢可以同時孵。<br>同一個巢累積 <b>40 分鐘</b>就會孵化，孵出哪個家族，由練習決定：</div>
+    <div class="hint" style="color:var(--ink2)">在「我的念獸」點一個空的巢，就能從籃子放一顆蛋進去。之後每次做那種練習，就會幫蛋保溫，累積 <b>40 分鐘</b>就會孵化。孵出哪個家族，由巢決定：</div>
     ${fams}
 
+    <div class="hint" style="color:var(--ink2)">同一個家族一次只養一隻：家裡的石石還在長大時，靜坐巢會先休息，等牠長到最終型態，才能再放下一顆蛋。</div>
     <h2>3. 長大</h2>
     <div class="hint" style="color:var(--ink2)">每次練習的分鐘數，會餵給<b>所有住在家裡的念獸</b>，大家一起長大。所以多做幾種練習、多孵幾隻，不會讓任何一隻長得比較慢。</div>
     <div class="card" style="font-size:14px">${rows([['蛋 → 寶寶', '孵蛋 40 分鐘'], ['寶寶 → 少年', '再 80 分鐘'], ['少年 → 成年', '再 160 分鐘'], ['成年 → 最終型態', '再 320 分鐘']])}</div>
@@ -454,15 +778,379 @@ routes.rules = () => {
     </div>
     <div class="hint">同一個稀有度裡，每一款的機會一樣。以石石為例：普通 7 款、少見 4 款、稀有 1 款（金繼石石）。</div>
 
-    <h2>6. 重複了怎麼辦</h2>
-    <div class="hint" style="color:var(--ink2)">拿到重複的最終款，可以把牠放回班級的森林，留一句話給大家。森林是全班一起看的地方。念獸不能送給同學，每一隻都是你自己練出來的。</div>
+    <h2>6. 家、背包、森林</h2>
+    <div class="card" style="font-size:16px">${rows([['家裡', '最多 8 隻'], ['背包', '沒有上限'], ['班級森林', '全班共用，沒有上限']])}</div>
+    <div class="hint" style="color:var(--ink2)"><b>家裡</b>：會在畫面上走來走去、可以摸、可以抱起來換位置。最多住 8 隻，夥伴一定在家裡。</div>
+    <div class="hint" style="color:var(--ink2)"><b>背包</b>：放不下的念獸收在背包，數量不限。點右上角的背包，可以隨時換誰出來住。不管在家裡還是背包，大家都會一起長大。</div>
+    <div class="hint" style="color:var(--ink2)"><b>班級森林</b>：不是自己的，是全班一起的地方。拿到<b>重複的最終款</b>時，可以把多的那一隻放回森林，留一句話給同學。放回去之後就不能拿回來，所以這幾種念獸不能放：</div>
+    <div class="card" style="font-size:16px">${rows([['還沒長到最終型態的', '不能放'], ['只有一隻、沒有重複的', '不能放'], ['設成最愛 ♥ 的', '不能放'], ['現在的夥伴', '不能放']])}</div>
+    <div class="hint" style="color:var(--ink2)">念獸不能送給同學，每一隻都是你自己練出來的。在「我的念獸」下面可以打開<b>念獸圖鑑</b>，看你遇過的每一款和牠們的故事。</div>
 
+    <h2>7. 葡萄乾點心</h2>
+    <div class="hint" style="color:var(--ink2)">一開始送你 1 顆葡萄乾，之後每做一次<b>正念飲食</b>就多 1 顆。在「我的念獸」點「葡萄乾」，選一隻念獸餵牠，牠會像課堂上的葡萄乾練習一樣，慢慢看、慢慢聞、慢慢吃。葡萄乾是點心，不會讓念獸長大。</div>
     <button class="btn soft block" data-act="replay-tour">重看操作教學</button>
-    <h2>7. 夥伴</h2>
+    <h2>8. 夥伴</h2>
     <div class="hint" style="color:var(--ink2)">第一隻孵出來的念獸會自動成為夥伴，出現在「今天」頁右上角。在「我的念獸」點一下，就能換一位夥伴。</div>
     <div style="height:16px"></div>
   </div>`;
 };
+
+// ---------- nest scene (大巢) ----------
+const SCENE_W = 1122;
+const NEST_O = { sitting: [565, 300, 85, 32], breath: [890, 362, 95, 35], bodyscan: [245, 478, 82, 34], custom: [565, 638, 72, 28], stretch: [932, 758, 80, 30], walking: [232, 858, 85, 35], eating: [530, 962, 108, 45] };
+const NEST_HIT = { sitting: [430, 240, 280, 160], breath: [760, 290, 270, 180], bodyscan: [130, 410, 240, 170], custom: [400, 560, 330, 190], stretch: [820, 680, 230, 190], walking: [110, 780, 280, 170], eating: [400, 950, 270, 170] };
+const cq = v => (v / SCENE_W * 100).toFixed(3) + 'cqw';
+function swayLayer(x, y, w, h, cls) {
+  return `<div class="sway ${cls}" aria-hidden="true" style="left:${cq(x)};top:${cq(y)};width:${cq(w)};height:${cq(h)};background-position:${cq(-x)} ${cq(-y)}"></div>`;
+}
+function nestScene(nests) {
+  const eggs = S.types.map(t => {
+    const e = nests.find(x => x.nest_practice_type === t.id); if (!e) return '';
+    const [ox, oy, rx, ry] = NEST_O[t.id]; const base = oy + ry * 1.25; const p = Number(e.progress_min);
+    const fx = ox - rx - 30, fw = 2 * rx + 60, fh = ry + 70;
+    return `<div class="negg ${p >= 30 ? 'near' : ''}" style="left:${cq(ox)};top:${cq(base)}"><img src="img/${p >= 20 ? 'egg-crack-nest' : 'egg-nest'}.png" alt="" ${e.golden ? 'style="filter:sepia(.6) saturate(2.2) drop-shadow(0 .8cqw .8cqw rgba(60,40,10,.35))"' : ''}></div>
+      <div class="nfront" aria-hidden="true" style="left:${cq(fx)};top:${cq(oy)};width:${cq(fw)};height:${cq(fh)};background-position:${cq(-fx)} ${cq(-oy)};--rx:${cq(rx)};--ry:${cq(ry)}"></div>
+      <span class="negg-v" style="left:${cq(ox)};top:${cq(base + 8)}">${Math.floor(p)}／40</span>`;
+  }).join('');
+  const basketN = S.eggs.filter(x => x.status === 'basket').length;
+  const pills = basketN ? S.types.filter(t => !nests.find(x => x.nest_practice_type === t.id) && S.nestOpen && S.nestOpen[t.id]).map(t => { const [ox, oy, , ry] = NEST_O[t.id];
+    return `<span class="nplace" style="left:${cq(ox)};top:${cq(oy + ry * .2)}">＋ 放蛋</span>`; }).join('') : '';
+  const hits = S.types.map(t => { const [x, y, w, h] = NEST_HIT[t.id]; const e = nests.find(z => z.nest_practice_type === t.id);
+    return `<button class="nhit" data-act="nest" data-id="${t.id}" aria-label="${esc(t.name_zh)}巢${e ? '，' + Math.floor(e.progress_min) + '／40 分鐘' : '，空巢'}" style="left:${cq(x)};top:${cq(y)};width:${cq(w)};height:${cq(h)}"></button>`; }).join('');
+  const flies = [[160, 470], [330, 455], [205, 560], [355, 520], [120, 430], [290, 585], [250, 420], [345, 600]]
+    .map(([x, y], k) => `<i class="fly" style="left:${cq(x)};top:${cq(y)};animation-delay:${(k * 0.7).toFixed(1)}s,${(k * 0.45).toFixed(1)}s"></i>`).join('');
+  const lamps = [[172, 392], [228, 372], [285, 345]].map(([x, y], k) => `<i class="lamp" style="left:${cq(x)};top:${cq(y)};animation-delay:${k * 1.3}s"></i>`).join('');
+  const seeds = [0, 1, 2].map(k => `<i class="seed" style="left:${cq(860 + k * 40)};top:${cq(320 + k * 15)};animation-delay:${k * 3.2}s">✻</i>`).join('');
+  const rip = [0, 1, 2].map(k => `<i class="ripple" style="left:${cq(565)};top:${cq(690)};width:${cq(380)};height:${cq(120)};animation-delay:${k * 2.3}s"></i>`).join('');
+  return `<div class="scene" role="group" aria-label="大巢，裡面有七個巢">
+    ${swayLayer(20, 180, 380, 170, 'tree')}${swayLayer(0, 655, 220, 115, 'tree slow')}${swayLayer(785, 430, 337, 300, 'willow')}
+    ${rip}${lamps}${flies}${seeds}${eggs}${pills}${hits}</div>`;
+}
+function nestSheet(typeId) {
+  const t = S.types.find(x => x.id === typeId); const fam = S.families[t.family_id] || {};
+  const e = S.eggs.find(x => x.status === 'incubating' && x.nest_practice_type === typeId);
+  const basket = S.eggs.filter(x => x.status === 'basket').length;
+  const p = e ? Number(e.progress_min) : 0;
+  const body = e
+    ? `<img src="img/${p >= 20 ? 'egg-crack-nest' : 'egg-nest'}.png" alt="" class="sheet-egg ${p >= 30 ? 'near' : ''}" ${e.golden ? 'style="filter:sepia(.6) saturate(2.2)"' : ''}>
+       <div class="sheet-big">${Math.floor(p)}<small>／40 分鐘</small></div>
+       <div class="bar" style="height:14px"><i style="width:${Math.min(100, p / 40 * 100)}%"></i></div>
+       <p>再做 <b>${Math.max(1, Math.ceil(40 - p))} 分鐘</b>${esc(t.name_zh)}，就會孵出<b>${esc(fam.name_zh || '')}</b>家族的念獸。${e.golden ? '這是金蛋，稀有款機率更高。' : ''}</p>`
+    : S.nestOpen && S.nestOpen[typeId] === false
+      ? `<div class="sheet-empty"></div><p><b>${esc(fam.name_zh || '')}</b>還在長大中。<br>等牠長到最終型態，這個巢才能再放蛋。</p>`
+      : basket
+        ? `<div class="sheet-empty"></div><p>這個巢是空的。放一顆蛋進來，之後每次做<b>${esc(t.name_zh)}</b>，就會幫牠保溫。</p><button class="btn block" data-act="place-egg" data-id="${typeId}" style="min-height:56px;font-size:18px">放一顆蛋在這裡</button><div class="hint" style="font-size:15px">籃子裡還有 ${basket} 顆蛋</div>`
+        : `<div class="sheet-empty"></div><p>籃子裡沒有蛋了。完成任務、或每練習 2 天，就會拿到新的蛋。</p>`;
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h"><h3 id="sheet-h">${esc(t.name_zh)}巢</h3><div class="hint" style="font-size:16px">孵出 ${esc(fam.name_zh || '')} · ${esc(fam.meaning || '')}</div>${body}
+    ${e ? `<a class="btn block" href="#/today" data-sheet="close" onclick="localStorage.setItem('ms.picknext','${typeId}')">去做${esc(t.name_zh)}</a>` : ''}<button class="btn soft block" data-sheet="close">${e ? '知道了' : '先不要'}</button></div>`;
+  document.body.appendChild(o);
+  o.querySelector('[data-sheet=close]').focus();
+  o.addEventListener('click', async ev => {
+    const pb = ev.target.closest('[data-act=place-egg]');
+    if (pb) { pb.disabled = true; const { error } = await sb.rpc('place_egg', { p_type: pb.dataset.id }); if (error) { toast(niceErr(error)); pb.disabled = false; return; } o.remove(); toast('蛋放好了，做' + t.name_zh + '就會幫牠保溫'); render(); return; }
+    if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('sheet')?.remove(); });
+
+// ---------- home scene (念獸的家) ----------
+// walkable patches (scene px, 1122 wide): creatures wander inside their own patch
+const HOME_ZONES = [
+  [[110, 650, 600, 870], [200, 880, 930, 1230]],        // front meadow (two overlapping boxes)
+  [[390, 285, 540, 320]],                                  // top middle meadow
+  [[690, 370, 900, 420]],                                  // grass by the tea house
+  [[830, 605, 1010, 650]]                                  // grass by the stream
+];
+const ZONE_OF = k => (k < 5 ? 0 : k === 5 ? 1 : k === 6 ? 2 : k === 7 ? 3 : 0);
+const depth = y => 0.42 + (Math.min(1240, Math.max(280, y)) - 280) / 960 * 0.6;
+const randIn = z => { const r = z[Math.floor(Math.random() * z.length)]; return [r[0] + Math.random() * (r[2] - r[0]), r[1] + Math.random() * (r[3] - r[1])]; };
+const SAYS = ['嗨！', '陪你一起', '今天也來了', '慢慢來', '♡'];
+// 每個家族的個性：說的話、被摸時的反應、走路方式、速度
+const FAM = {
+  shishi:     { say: ['穩穩的～', '像山一樣', '坐一下吧', '不急喔'], purr: '好穩、好舒服', tickle: '石頭也會癢！', speed: .7, walk: 'heavy', hatch: '一顆小石子，穩穩地坐好了', grow: '像山一樣，又長高了一點' },
+  huhu:       { say: ['吸～吐～', '呼～', '跟著風走', '慢慢呼吸'], purr: '呼嚕～像被風吹', tickle: '哈哈，風在亂吹！', speed: 1.1, walk: 'float', hatch: '一陣小風，輕輕吹出來了', grow: '吸一口氣，變得更大更軟了' },
+  guangguang: { say: ['我看見你了', '暖暖的', '從腳趾開始', '感覺一下'], purr: '好溫暖，亮起來了', tickle: '閃閃閃！好癢', speed: .8, walk: 'float', hatch: '一點小光，亮起來了', grow: '光掃過全身，變得更亮了' },
+  liuliu:     { say: ['伸～展～', '軟軟的', '彎一彎', '不勉強'], purr: '全身都鬆開了', tickle: '扭來扭去！', speed: 1.2, walk: 'spring', hatch: '一根柔軟的小芽，伸了個懶腰', grow: '伸展開來，長得更高了' },
+  gengen:     { say: ['一步、一步', '踩穩了', '腳底好溫暖', '走慢一點'], purr: '腳底好踏實', tickle: '腳底不能摸啦！', speed: .55, walk: 'step', hatch: '一個小小的根，踩到了地面', grow: '根往下扎，長得更穩了' },
+  chacha:     { say: ['慢慢品嚐', '好香喔', '一小口就好', '啊～'], purr: '暖呼呼的', tickle: '茶要灑出來了！', speed: .75, walk: 'waddle', hatch: '一片小茶葉，冒出熱氣了', grow: '泡開了，香味更濃了' },
+  shuishui:   { say: ['像水一樣', '流過去～', '什麼形狀都可以', '咕嚕'], purr: 'Q 彈 Q 彈', tickle: '水花濺起來了！', speed: 1, walk: 'jelly', hatch: '一滴小水珠，滴出來了', grow: '匯成一條小溪，變大了' }
+};
+const famOf = id => FAM[id] || FAM.shishi;
+const isFloat = c => (c.family_id === 'huhu' && c.stage >= 3) || (c.family_id === 'guangguang' && c.stage !== 2);
+// 最終型態各自的小特效（在家裡時偶爾冒出來）
+const VFX = {
+  shishi_grape: ['●', '#7a4c86'], shishi_tea: ['∿', '#ffffff'], shishi_bowl: ['♪', '#d9b25a'], shishi_snail: ['@', '#c9a26a'], shishi_leaf: ['❧', '#d9822b'], shishi_cloud: ['☁', '#ffffff'],
+  shishi_rain: ['💧', null], shishi_butterfly: ['🦋', null], shishi_seed: ['✿', '#8bc34a'], shishi_lake: ['◯', '#9fd3e6'], shishi_hug: ['♥', '#ef8fa5'], shishi_kintsugi: ['✦', '#f0c64a'],
+  huhu_bubble: ['○', '#bfe7ff'], huhu_dandelion: ['✻', '#ffffff'], huhu_chime: ['♪', '#a9c9de'], huhu_mist: ['〰', '#fff4d6'], huhu_wave: ['💧', null], huhu_pinwheel: ['✲', '#f2a7c3'],
+  huhu_snow: ['❄', '#e6f6ff'], huhu_rainbow: ['✦', '#f6c'], huhu_moon: ['★', '#ffe58a'], huhu_bird: ['〜', '#ffffff'], huhu_blossom: ['❀', '#f5b5c8'], huhu_aurora: ['✧', '#9ff0d0'],
+  guangguang_firefly: ['•', '#fff17a'], guangguang_honey: ['●', '#f2b134'], guangguang_heartbeat: ['♥', '#f29aa8'], guangguang_palms: ['✦', '#ffe27a'], guangguang_constellation: ['★', '#fff4b0'], guangguang_onsen: ['∿', '#ffffff'],
+  shuishui_dishes: ['○', '#e6f0ff'], shuishui_watering: ['✿', '#f7a8c4'], shuishui_drink: ['💧', null], shuishui_brush: ['○', '#ffffff'], shuishui_bath: ['♨', '#ffd9c2'], shuishui_dog: ['🐾', null],
+  shuishui_soup: ['〰', '#f4c27a'], shuishui_umbrella: ['☂', '#c9d8ff'], shuishui_wait: ['⏳', null], shuishui_listen: ['∿', '#ffd6e0'], shuishui_diary: ['✎', '#b8a0e8'], shuishui_life: ['✦', '#ffe08a'],
+  guangguang_blanket: ['z', '#fff4b0'], guangguang_lantern: ['❀', '#fff0d0'], guangguang_sunflower: ['✿', '#f5c518'], guangguang_prism: ['✦', '#b8a6ff'], guangguang_candle: ['✧', '#ffb347'], guangguang_sun: ['✺', '#ffd34d']
+};
+function homeScene(bagN) {
+  const list = S.creatures.filter(c => c.shown !== false).sort((a, b) => (b.is_partner - a.is_partner) || String(a.hatched_at).localeCompare(String(b.hatched_at))).slice(0, 9);
+  const items = list.map((c, k) => {
+    const i = creatureInfo(c); const [x, y] = c.is_partner ? [560, 1110] : randIn(HOME_ZONES[ZONE_OF(k)]);
+    const img = i.img ? `<img src="${esc(i.img.replace(/^\//, ''))}" alt="">` : `<span class="ph" style="background:${esc(i.fam.color)};font-size:${cq(60)}">${esc(i.fam.name_zh.slice(0, 1))}</span>`;
+    return `<button class="hmon fam-${c.family_id} ${isFloat(c) ? 'float' : ''} ${c.is_partner ? 'partner' : ''}" data-act="mon-tap" data-id="${c.id}" data-zone="${ZONE_OF(k)}" data-fam="${c.family_id}" data-var="${c.stage >= 4 ? esc(c.variant_id || '') : ''}" data-k="${STAGE_SCALE[c.stage] || 1}" aria-label="${esc(i.name)}${c.is_partner ? '，夥伴' : ''}，點一下跟牠打招呼" style="left:${cq(x)};top:${cq(y)};height:${cq(300 * depth(y) * (STAGE_SCALE[c.stage] || 1))};z-index:${Math.round(y)}" data-x="${x}" data-y="${y}"><i class="hshadow"></i><span class="hbody">${img}</span></button>`;
+  }).join('');
+  const water = `<svg class="water" viewBox="0 0 1122 1402" preserveAspectRatio="none" aria-hidden="true">
+    <path class="fall" d="M205 250 L210 300 M228 248 L232 302 M252 300 L258 352 M272 300 L276 356 M240 346 L246 392"/>
+    <path class="flow" d="M250 395 C300 420 360 430 420 455 S520 500 560 520 S680 585 760 600 S900 640 980 660 S1080 700 1122 720"/>
+    <path class="flow f2" d="M270 410 C330 440 380 450 440 470 S540 520 590 540 S700 600 780 615 S910 655 990 680 S1090 720 1122 740"/>
+  </svg>`;
+  const petals = [0, 1, 2, 3].map(k => `<i class="petal" style="left:${cq(150 + k * 250)};animation-delay:${k * 3.7}s;animation-duration:${13 + k * 2}s"></i>`).join('');
+  return `<div class="scene home" style="background-image:url(img/home-scene.jpg)" role="group" aria-label="念獸的家">
+    ${swayLayerOf('img/home-scene.jpg', 0, 0, 400, 250, 'tree')}${swayLayerOf('img/home-scene.jpg', 360, 55, 220, 160, 'tree slow')}${swayLayerOf('img/home-scene.jpg', 960, 0, 162, 140, 'tree slow')}
+    ${water}<i class="lamp" style="left:${cq(676)};top:${cq(200)};animation-delay:.5s"></i>${petals}${items}
+    <button class="raisinbtn" data-act="raisin" aria-label="葡萄乾點心，還有 ${S.raisins || 0} 顆">${RAISIN}<span>葡萄乾</span><b>${S.raisins || 0}</b></button>
+    <button class="bagbtn" data-act="bag" aria-label="打開背包，看全部念獸"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8h12l1 12H5z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><path d="M9 13h6"/></svg>背包${bagN ? `<b>${bagN}</b>` : ''}</button>
+  </div>`;
+}
+function swayLayerOf(img, x, y, w, h, cls) {
+  return `<div class="sway ${cls}" aria-hidden="true" style="background-image:url(${img});left:${cq(x)};top:${cq(y)};width:${cq(w)};height:${cq(h)};background-position:${cq(-x)} ${cq(-y)}"></div>`;
+}
+let wanderTimers = [];
+function startWander() {
+  wanderTimers.forEach(clearTimeout); wanderTimers = [];
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  document.querySelectorAll('.scene.home .hmon').forEach((el, k) => {
+    const step = () => {
+      if (!el.isConnected) return;
+      if (el.dataset.busy || (+el.dataset.stay || 0) > Date.now()) { wanderTimers.push(setTimeout(step, 3000)); return; }
+      if (el.classList.contains('partner') && Math.random() < .5) { wanderTimers.push(setTimeout(step, 4000 + Math.random() * 4000)); return; }
+      const z = HOME_ZONES[+el.dataset.zone];
+      const [nx, ny] = el.classList.contains('partner') ? [440 + Math.random() * 240, 1040 + Math.random() * 140] : randIn(z);
+      const ox = +el.dataset.x, oy = +el.dataset.y; const dist = Math.hypot(nx - ox, ny - oy);
+      const dur = Math.max(1.5, dist / (55 * famOf(el.dataset.fam).speed * depth(ny)));
+      el.style.transition = `left ${dur}s linear, top ${dur}s linear, height ${dur}s linear`;
+      el.classList.toggle('flip', nx < ox); el.classList.add('walk');
+      el.style.left = cq(nx); el.style.top = cq(ny); el.style.height = cq(300 * depth(ny) * +el.dataset.k); el.style.zIndex = Math.round(ny);
+      el.dataset.x = nx; el.dataset.y = ny;
+      wanderTimers.push(setTimeout(() => {
+        el.classList.remove('walk');
+        if (Math.random() < .35 && !el.dataset.busy) signature(el);
+        wanderTimers.push(setTimeout(step, 6500 + Math.random() * 5000));
+      }, dur * 1000));
+    };
+    wanderTimers.push(setTimeout(step, 1500 + k * 900 + Math.random() * 2000));
+    if (el.dataset.var && VFX[el.dataset.var]) {
+      const fx = () => { if (!el.isConnected) return; emitVfx(el); wanderTimers.push(setTimeout(fx, 3500 + Math.random() * 3000)); };
+      wanderTimers.push(setTimeout(fx, 800 + k * 500));
+    }
+  });
+}
+function emitVfx(el, n = 3) {
+  const v = VFX[el.dataset.var]; if (!v) return;
+  for (let k = 0; k < n; k++) {
+    const sp = document.createElement('span'); sp.className = 'vfx'; sp.textContent = v[0];
+    if (v[1]) sp.style.color = v[1];
+    sp.style.left = (20 + Math.random() * 60) + '%'; sp.style.top = (5 + Math.random() * 40) + '%';
+    sp.style.animationDelay = (k * .35) + 's'; sp.style.setProperty('--dx', (Math.random() * 40 - 20) + 'px');
+    el.appendChild(sp); setTimeout(() => sp.remove(), 2600 + k * 350);
+  }
+}
+function monTap(el) {
+  if (el.classList.contains('happy')) { monSheet(el.dataset.id); return; }
+  el.classList.add('happy');
+  const pool = famOf(el.dataset.fam).say.concat(SAYS.slice(0, 2));
+  const say = document.createElement('span'); say.className = 'say'; say.textContent = pool[Math.floor(Math.random() * pool.length)];
+  if (el.dataset.var) emitVfx(el, 4);
+  const heart = document.createElement('span'); heart.className = 'heart'; heart.textContent = '♡';
+  el.append(say, heart);
+  if (navigator.vibrate) navigator.vibrate(15);
+  setTimeout(() => { el.classList.remove('happy'); say.remove(); heart.remove(); }, 2200);
+}
+function bagSheet() {
+  const all = [...S.creatures].sort((a, b) => (b.is_partner - a.is_partner) || (b.shown - a.shown) || String(a.hatched_at).localeCompare(String(b.hatched_at)));
+  const homeN = all.filter(c => c.shown !== false).length;
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet bag" role="dialog" aria-modal="true" aria-labelledby="sheet-h"><h3 id="sheet-h">我的背包</h3>
+    <div class="hint" style="font-size:16px">家裡住了 ${homeN}／8 隻。點念獸看牠的樣子。</div>
+    <div class="baggrid">${all.map(c => { const i = creatureInfo(c); const home = c.shown !== false;
+      return `<div class="bagcell ${home ? 'home' : ''}"><button class="bagpic" data-bag="see" data-id="${c.id}" aria-label="看${esc(i.name)}">${creatureImg(c, 84)}</button><b>${c.favorite ? '<span style="color:#d0607a">♥</span> ' : ''}${esc(i.name)}</b>
+        <small>${i.nick ? esc(i.species) + ' · ' : ''}${c.is_partner ? '夥伴' : i.next ? '再 ' + i.next.left + ' 分長大' : '最終型態'}</small>
+        ${c.is_partner ? '<span class="bagtag">在家裡</span>' : `<button class="bagtoggle" data-bag="${home ? 'out' : 'in'}" data-id="${c.id}">${home ? '收進背包' : '放到家裡'}</button>`}</div>`; }).join('')}</div>
+    <div class="hint">不管在家裡還是背包，所有念獸都會一起長大。</div>
+    <button class="btn soft block" data-sheet="close">關閉</button></div>`;
+  document.body.appendChild(o);
+  o.querySelector('[data-sheet=close]').focus();
+  o.addEventListener('click', async ev => {
+    const t = ev.target.closest('[data-bag]');
+    if (t && t.dataset.bag === 'see') { o.remove(); monSheet(t.dataset.id); return; }
+    if (t) { t.disabled = true; const { error } = await sb.rpc('set_shown', { p_creature: t.dataset.id, p_shown: t.dataset.bag === 'in' });
+      if (error) { toast(niceErr(error)); t.disabled = false; return; }
+      const c = S.creatures.find(x => x.id === t.dataset.id); c.shown = t.dataset.bag === 'in'; o.remove(); bagSheet(); return; }
+    if (ev.target === o || ev.target.closest('[data-sheet=close]')) { o.remove(); render(); }
+  });
+}
+function canRelease(c) {
+  return c.stage >= 4 && c.variant_id && !c.favorite && !c.is_partner && S.creatures.filter(x => x.variant_id === c.variant_id && x.stage >= 4).length >= 2;
+}
+function monSheet(id) {
+  const c = S.creatures.find(x => x.id === id); if (!c) return;
+  const i = creatureInfo(c); const v = c.stage >= 4 && S.variants[c.variant_id];
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+    <button class="favbtn ${c.favorite ? 'on' : ''}" data-m="fav" aria-pressed="${!!c.favorite}" aria-label="${c.favorite ? '取消最愛' : '設為最愛'}">${c.favorite ? '♥' : '♡'}<span>${c.favorite ? '最愛' : '加入最愛'}</span></button>
+    <div class="mon-big">${creatureImg(c, 200, { bare: true })}</div>
+    <div class="namerow" id="namerow"><h3 id="sheet-h">${esc(i.name)}</h3><button class="link" data-m="rename" style="font-size:15px">${i.nick ? '改名字' : '取名字'}</button></div>
+    <div class="hint" style="font-size:16px">${i.nick ? esc(i.species) + ' · ' : ''}${esc(i.fam.name_zh)}家族${c.is_partner ? ' · 我的夥伴' : ''}</div>
+    ${i.next ? `<div class="bar" style="height:14px"><i style="width:${i.next.pct}%"></i></div><p>再 <b>${i.next.left} 分鐘</b>就會長大。</p>` : v ? `<p style="font-size:16px;text-align:left">${esc(v.story)}</p><p style="font-size:16px;text-align:left"><b>試試看：</b>${esc(v.try_text)}</p>` : ''}
+    ${c.favorite ? '<div class="hint" style="font-size:14px">♥ 最愛的念獸不會被放回森林。</div>' : ''}
+    <button class="btn block" data-m="breathe">跟${esc(i.name)}一起呼吸（1 分鐘）</button>
+    ${c.is_partner ? '' : `<button class="btn soft block" data-m="partner">請牠當我的夥伴</button>`}
+    ${canRelease(c) ? `<button class="btn soft block" data-m="release">放回班級森林</button>` : ''}
+    <button class="btn soft block" data-sheet="close">知道了</button></div>`;
+  document.body.appendChild(o);
+  o.querySelector('[data-sheet=close]').focus();
+  const reopen = () => { o.remove(); monSheet(id); };
+  o.addEventListener('click', async ev => {
+    const m = ev.target.closest('[data-m]')?.dataset.m;
+    if (m === 'breathe') { o.remove(); breatheWith(id); return; }
+    if (m === 'release') {
+      const b = o.querySelector('[data-m=release]');
+      b.outerHTML = `<form class="relform" data-rel style="width:100%"><div class="hint" style="font-size:16px;text-align:left">${esc(i.name)}會搬到班級森林，全班都看得到牠。你還有另一隻一樣的會留在家裡。想留一句話給同學嗎？（可以不寫）</div>
+        <input class="input" name="m" maxlength="60" placeholder="例如：洗碗的時候想起大家" style="font-size:18px;margin:8px 0">
+        <button class="btn block">放回森林</button></form>`;
+      const f = o.querySelector('[data-rel]'); f.m.focus();
+      f.addEventListener('submit', async e2 => { e2.preventDefault(); f.querySelector('button').disabled = true;
+        const { error } = await sb.rpc('release_to_forest', { p_creature: id, p_message: f.m.value.trim() || null });
+        if (error) { f.querySelector('button').disabled = false; return toast(niceErr(error)); }
+        S.creatures = S.creatures.filter(x => x.id !== id); o.remove(); toast(i.name + ' 搬到森林了'); go('#/forest'); });
+      return;
+    }
+    if (m === 'partner') { const { error } = await sb.rpc('set_partner', { p_creature: id }); if (error) return toast(niceErr(error)); S.creatures.forEach(x => x.is_partner = x.id === id); c.shown = true; o.remove(); toast(i.name + ' 成為你的夥伴'); render(); return; }
+    if (m === 'fav') { const { error } = await sb.rpc('set_favorite', { p_creature: id, p_fav: !c.favorite }); if (error) return toast(niceErr(error)); c.favorite = !c.favorite; toast(c.favorite ? '♥ 加入最愛' : '取消最愛'); reopen(); return; }
+    if (m === 'rename') {
+      const row = o.querySelector('#namerow');
+      row.innerHTML = `<form class="row" data-m-form style="width:100%;gap:8px"><input class="input" name="n" maxlength="12" value="${esc(c.nickname || '')}" placeholder="${esc(i.species)}" aria-label="念獸的名字" style="font-size:18px"><button class="btn" style="flex:none">好</button></form>`;
+      const f = row.querySelector('form'); f.querySelector('input').focus();
+      f.addEventListener('submit', async e2 => { e2.preventDefault(); const n = f.n.value.trim();
+        const { data, error } = await sb.rpc('name_creature', { p_creature: id, p_name: n }); if (error) return toast(niceErr(error));
+        c.nickname = data; toast(data ? '你好，' + data + '！' : '名字清掉了'); reopen(); });
+      return;
+    }
+    if (ev.target === o || ev.target.closest('[data-sheet=close]')) { o.remove(); render(); }
+  });
+}
+// ---------- family signature moves (每個家族的招牌動作) ----------
+const SIG = {
+  shishi: { say: '靜坐中…', ms: 6000, fx: '<i class="aura"></i>' + '<i class="orb-s"></i>'.repeat(5) },
+  huhu: { say: '呼～～～', ms: 5000, fx: '<i class="gust"></i><i class="gust g2"></i><i class="gust g3"></i>' },
+  guangguang: { say: '從頭頂…到腳底', ms: 5000, fx: '<i class="scan"></i><i class="aura soft"></i>' },
+  liuliu: { say: '伸～展～', ms: 5000, fx: '' },
+  gengen: { say: '一步、一步', ms: 5000, fx: '<i class="dust"></i><i class="dust d2"></i><i class="sprout"></i>' },
+  chacha: { say: '慢慢品嚐～', ms: 5000, fx: '<i class="steam"></i><i class="steam s2"></i><i class="steam s3"></i>' },
+  shuishui: { say: '像水一樣', ms: 5000, fx: '<i class="rip"></i><i class="rip r2"></i><i class="rip r3"></i>' }
+};
+function signature(el) {
+  const f = SIG[el.dataset.fam]; if (!f || el.classList.contains('sig')) return;
+  el.dataset.busy = '1'; el.classList.add('sig', 'sig-' + el.dataset.fam);
+  const fx = document.createElement('span'); fx.className = 'sigfx'; fx.innerHTML = f.fx; el.appendChild(fx);
+  bubble(el, f.say);
+  setTimeout(() => { el.classList.remove('sig', 'sig-' + el.dataset.fam); fx.remove(); delete el.dataset.busy; }, f.ms);
+}
+
+// ---------- touching creatures: tap, stroke (摸摸), long-press to pick up (抓起來) ----------
+const sceneXY = (scene, e) => { const r = scene.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * SCENE_W, (e.clientY - r.top) / r.width * SCENE_W]; };
+function bubble(el, text, cls = '') {
+  el.querySelectorAll('.say').forEach(x => x.remove());
+  const say = document.createElement('span'); say.className = 'say ' + cls; say.textContent = text; el.appendChild(say);
+  clearTimeout(el._sayT); el._sayT = setTimeout(() => say.remove(), 2000);
+}
+function sparkle(el, n = 3, ch = '✦') {
+  for (let k = 0; k < n; k++) { const sp = document.createElement('span'); sp.className = 'spark'; sp.textContent = ch;
+    sp.style.left = (15 + Math.random() * 70) + '%'; sp.style.top = (10 + Math.random() * 50) + '%'; sp.style.animationDelay = (k * .12) + 's';
+    el.appendChild(sp); setTimeout(() => sp.remove(), 1400); }
+}
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.scene.home .hmon'); if (!el) return;
+  e.preventDefault();
+  const scene = el.closest('.scene'); const st = { x: e.clientX, y: e.clientY, t: performance.now(), mode: null, dist: 0, lx: e.clientX, ly: e.clientY, lt: performance.now() };
+  el.dataset.busy = '1'; el.classList.remove('walk');
+  const cs = getComputedStyle(el); el.style.transition = 'none'; el.style.left = cs.left; el.style.top = cs.top; el.style.height = cs.height;
+  const hold = setTimeout(() => {
+    if (st.mode || st.dist > 10) return; st.mode = 'hold'; el.classList.add('held'); el.style.zIndex = 5000;
+    bubble(el, '哇！'); if (navigator.vibrate) navigator.vibrate(20);
+  }, 450);
+  const move = ev => {
+    const dx = ev.clientX - st.lx, dy = ev.clientY - st.ly, dt = Math.max(1, performance.now() - st.lt);
+    st.dist += Math.hypot(dx, dy); st.lx = ev.clientX; st.ly = ev.clientY; st.lt = performance.now();
+    if (st.mode === 'hold') {
+      const [sx, sy] = sceneXY(scene, ev); el.style.left = cq(sx); el.style.top = cq(sy + 60);
+      return;
+    }
+    if (!st.mode && st.dist > 10) { st.mode = 'pet'; clearTimeout(hold); }
+    if (st.mode === 'pet') {
+      const speed = Math.hypot(dx, dy) / dt;
+      if (speed > 1.1) { if (!el.classList.contains('tickle')) { el.classList.remove('purr'); el.classList.add('tickle'); bubble(el, famOf(el.dataset.fam).tickle); } }
+      else if (!el.classList.contains('purr')) { el.classList.remove('tickle'); el.classList.add('purr'); bubble(el, famOf(el.dataset.fam).purr); }
+      if (Math.random() < .08) sparkle(el, 1, el.classList.contains('purr') ? '✦' : '!');
+    }
+  };
+  const up = ev => {
+    clearTimeout(hold); document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+    if (st.mode === 'hold') {
+      let [sx, sy] = sceneXY(scene, ev); sy = Math.min(1240, Math.max(290, sy + 60)); sx = Math.min(1060, Math.max(60, sx));
+      el.classList.remove('held'); el.classList.add('land');
+      el.style.left = cq(sx); el.style.top = cq(sy); el.style.height = cq(300 * depth(sy) * +el.dataset.k); el.style.zIndex = Math.round(sy);
+      el.dataset.x = sx; el.dataset.y = sy; el.dataset.stay = Date.now() + 25000;
+      setTimeout(() => { el.classList.remove('land'); bubble(el, '這裡不錯！'); }, 450);
+    } else if (st.mode === 'pet') {
+      const liked = el.classList.contains('purr');
+      el.classList.remove('purr', 'tickle');
+      if (liked) { sparkle(el, 4, '♡'); if (el.dataset.var) emitVfx(el, 5); bubble(el, '謝謝你～'); }
+    } else {
+      monTap(el);
+    }
+    setTimeout(() => { delete el.dataset.busy; }, 1500);
+  };
+  document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+});
+document.addEventListener('keydown', e => { const el = e.target.closest && e.target.closest('.scene.home .hmon'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); monSheet(el.dataset.id); } });
+
+// ---------- 一起呼吸 ----------
+function breatheWith(id) {
+  const c = S.creatures.find(x => x.id === id); if (!c) return;
+  const i = creatureInfo(c); const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const o = document.createElement('div'); o.className = 'breathe-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="breathe" role="dialog" aria-modal="true" aria-label="和${esc(i.name)}一起呼吸">
+    <div class="b-top"><span id="b-count">第 1 次 / 共 6 次</span><button class="link" data-b="stop" style="color:#fff">結束</button></div>
+    <div class="b-stage"><div class="b-halo"></div><div class="b-mon" id="b-mon">${creatureImg(c, 220, { full: true, bare: true })}</div></div>
+    <div class="b-word" id="b-word" aria-live="polite">準備好了嗎？</div>
+    <div class="b-sub" id="b-sub">跟著${esc(i.name)}，肚子鼓起來，再慢慢放鬆。</div>
+    <div class="b-end" id="b-end"></div></div>`;
+  document.body.appendChild(o);
+  const word = o.querySelector('#b-word'), mon = o.querySelector('.b-stage'), cnt = o.querySelector('#b-count');
+  let n = 0, timers = [], stopped = false; const IN = 4000, OUT = 6000, TOTAL = 6; const t0 = Date.now();
+  const later = (f, ms) => timers.push(setTimeout(f, ms));
+  const cycle = () => {
+    if (stopped) return;
+    if (n >= TOTAL) return finish();
+    n++; cnt.textContent = `第 ${n} 次 / 共 ${TOTAL} 次`;
+    word.textContent = '吸…'; mon.className = 'b-stage in';
+    later(() => { word.textContent = '吐…'; mon.className = 'b-stage out'; }, IN);
+    later(cycle, IN + OUT);
+  };
+  const finish = () => {
+    stopped = true; timers.forEach(clearTimeout);
+    const mins = Math.max(1, Math.round((Date.now() - t0) / 60000));
+    mon.className = 'b-stage happy'; word.textContent = '謝謝你陪我呼吸';
+    o.querySelector('#b-sub').textContent = `${i.name}覺得好放鬆。`;
+    o.querySelector('#b-end').innerHTML = `<button class="btn white block" data-b="log">記錄成 ${mins} 分鐘的呼吸空間</button><button class="btn ghost block" data-b="close">不用記錄</button>`;
+    o.querySelector('#b-end').dataset.min = mins;
+  };
+  later(cycle, reduce ? 300 : 1800);
+  o.addEventListener('click', ev => {
+    const a = ev.target.closest('[data-b]')?.dataset.b; if (!a) return;
+    if (a === 'stop') { if (n < 2) { stopped = true; timers.forEach(clearTimeout); o.remove(); } else finish(); }
+    if (a === 'close') o.remove();
+    if (a === 'log') { const m = +o.querySelector('#b-end').dataset.min; o.remove();
+      D = { type: 'breath', custom: '', planned: null, timedSec: m * 60, min: m, note: '和' + i.name + '一起呼吸', vis: 'class' }; store.set('pending', D); go('#/done'); }
+  });
+}
 
 // ---------- shared bits for batch 2 ----------
 const STICKERS = ['陪伴', '加油', '抱抱', '感恩'];
@@ -601,6 +1289,7 @@ routes.group = async () => {
   ]);
   for (const r of [sum, feed, ws]) if (r.error) throw r.error;
   const sm = sum.data;
+  await loadAvatars(cid);
   sm.members.forEach(m => memberName[m.user_id] = m.nickname);
   if (sm.teacher) memberName[sm.teacher.user_id] = sm.teacher.name + ' 老師';
   const ids = feed.data.map(x => x.id);
@@ -620,7 +1309,7 @@ routes.group = async () => {
     const rs = reacts.filter(r => r.session_id === x.id);
     const cs = comms.filter(c => c.session_id === x.id);
     return `<div class="card" id="p-${x.id}">
-      <div class="between"><span style="font-size:14px"><b>${esc(memberName[x.user_id] || '同學')}</b> · ${esc(x.custom_name || typeName(x.practice_type))} ${x.actual_min} 分鐘</span><span class="hint" style="white-space:nowrap">${ago(x.created_at)}</span></div>
+      <div class="between"><span class="postwho">${avatar(x.user_id, memberName[x.user_id], 40)}<span style="font-size:15px"><b>${esc(memberName[x.user_id] || '同學')}</b> · ${esc(x.custom_name || typeName(x.practice_type))} ${x.actual_min} 分鐘</span></span><span class="hint" style="white-space:nowrap">${ago(x.created_at)}</span></div>
       ${x.note ? `<div style="font-size:15px;line-height:1.6;margin-top:6px">${esc(x.note)}</div>` : ''}
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">${STICKERS.map(k => { const n = rs.filter(r => r.sticker === k).length; const mine = rs.some(r => r.sticker === k && r.user_id === me); return `<button class="stk ${mine ? 'on' : ''}" aria-pressed="${mine}" data-act="react" data-sid="${x.id}" data-k="${k}">${k}${n ? ' ' + n : ''}</button>`; }).join('')}</div>
       ${cs.length ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:4px">${cs.map(c => `<div style="font-size:14px;line-height:1.5;background:var(--bg);border-radius:10px;padding:6px 10px"><b>${esc(memberName[c.user_id] || '同學')}</b> ${esc(c.body)}${c.user_id === me ? ` <button class="link" data-act="cdel" data-id="${c.id}" style="min-height:0;font-size:12px">刪除</button>` : ''}</div>`).join('')}</div>` : ''}
@@ -638,7 +1327,7 @@ routes.group = async () => {
   <div class="sec">
     ${hint('group', '同學選「分享給同學」的練習會出現在這裡。可以給一個貼圖或留言，彼此陪伴。')}
     <div class="between"><h2>今天練習了</h2><span class="hint">${todayN}／${sm.members.length} 位</span></div>
-    <div class="row" style="flex-wrap:wrap;gap:10px">${sm.members.map(m => `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;width:52px;font-size:12px;text-align:center"><span class="av ${m.today ? 'on' : ''}">${esc(m.nickname.slice(0, 1))}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%">${esc(m.nickname)}</span></div>`).join('')}</div>
+    <div class="row" style="flex-wrap:wrap;gap:10px">${sm.members.map(m => `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;width:62px;font-size:14px;text-align:center">${avatar(m.user_id, m.nickname, 48, m.today)}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%">${esc(m.nickname)}</span></div>`).join('')}</div>
     <h2>大家的分享</h2>
     ${posts.length ? posts.map(p => p.html).join('') : '<div class="empty">還沒有人分享。你可以當第一個！</div>'}
     <div style="height:8px"></div>
@@ -657,9 +1346,230 @@ async function tasksHTML() {
   return `<h2>本週任務</h2><div class="hint">每週一更新 · 完成一個 +1 蛋</div>${wk.map(row).join('')}<h2>本月任務</h2>${mo.map(row).join('')}`;
 }
 
+// ---------- messages: shared ----------
+let chatChannel = null;
+const timeLabel = iso => { const d = twDate(iso); const t = new Date(iso).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' }); return (d === todayTW() ? '' : dayLabel(d).replace(/^.* · /, '') + ' ') + t; };
+async function attachMap(msgs) {
+  const sIds = [...new Set(msgs.map(m => m.attached_session_id).filter(Boolean))];
+  const wIds = [...new Set(msgs.map(m => m.attached_worksheet_id).filter(Boolean))];
+  const [s, w] = await Promise.all([
+    sIds.length ? sb.from('practice_sessions').select('*').in('id', sIds) : { data: [] },
+    wIds.length ? sb.from('worksheet_entries').select('*').in('id', wIds) : { data: [] }]);
+  const map = {}; (s.data || []).forEach(x => map[x.id] = { kind: 's', x }); (w.data || []).forEach(x => map[x.id] = { kind: 'w', x });
+  return map;
+}
+function attHTML(a) {
+  if (!a) return '';
+  if (a.kind === 's') { const x = a.x; return `<div class="att"><b>${esc(x.custom_name || typeName(x.practice_type))} · ${x.actual_min} 分鐘</b><span>${dayLabel(x.practiced_on)}</span>${x.note ? `<p>${esc(x.note)}</p>` : ''}</div>`; }
+  const x = a.x, ans = x.answers || {};
+  return `<div class="att"><b>${esc((WS[x.kind] || { title: x.kind }).title)}${ans.week ? ' · 第 ' + ans.week + ' 週' : ''}</b>${(ans.q || []).map((q, i) => ans.a && ans.a[i] ? `<p><small>${esc(q)}</small><br>${esc(ans.a[i])}</p>` : '').join('')}</div>`;
+}
+function msgHTML(m, me, att, otherName) {
+  const mine = m.sender_id === me;
+  return `<div class="msg ${mine ? 'mine' : ''}" data-mid="${m.id}">${mine ? '' : `<div class="who">${esc(otherName)}</div>`}<div class="bub">${m.body ? esc(m.body).replace(/\n/g, '<br>') : ''}${attHTML(att[m.attached_session_id || m.attached_worksheet_id])}</div><div class="when">${timeLabel(m.created_at)}${mine && m.read_at ? ' · 已讀' : ''}</div></div>`;
+}
+function listenMessages(filter, onNew) {
+  if (chatChannel) sb.removeChannel(chatChannel);
+  chatChannel = sb.channel('msgs-' + Date.now()).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter }, p => onNew(p.new)).subscribe();
+}
+async function appendMsg(m, otherName) {
+  const box = document.getElementById('chat'); if (!box || box.querySelector(`[data-mid="${m.id}"]`)) return;
+  const att = await attachMap([m]);
+  box.querySelector('.empty')?.remove();
+  box.insertAdjacentHTML('beforeend', msgHTML(m, S.session.user.id, att, otherName));
+  window.scrollTo(0, document.body.scrollHeight);
+  if (m.sender_id !== S.session.user.id) sb.from('messages').update({ read_at: new Date().toISOString() }).eq('id', m.id).then(() => refreshBadge());
+}
+let pendingAtt = null;
+function composer(studentId, hintText) {
+  pendingAtt = null;
+  return `<form class="composer" data-form="msg" data-student="${studentId}">
+    <div id="attchip"></div>
+    <div class="row" style="gap:8px;align-items:flex-end">
+      ${studentId === S.session.user.id ? '<button type="button" class="round" data-act="att" aria-label="附上一筆練習或學習單" style="font-size:20px">＋</button>' : ''}
+      <textarea class="input" name="body" rows="1" maxlength="2000" placeholder="${esc(hintText)}" aria-label="訊息"></textarea>
+      <button class="btn" type="submit" style="min-height:46px;padding:0 16px;flex:none">送出</button>
+    </div></form>`;
+}
+async function attPicker() {
+  const me = S.session.user.id;
+  const [s, w] = await Promise.all([
+    sb.from('practice_sessions').select('*').eq('user_id', me).order('created_at', { ascending: false }).limit(8),
+    sb.from('worksheet_entries').select('*').eq('user_id', me).order('created_at', { ascending: false }).limit(8)]);
+  const items = [...(s.data || []).map(x => ({ k: 's', id: x.id, at: x.created_at, t: (x.custom_name || typeName(x.practice_type)) + ' · ' + x.actual_min + ' 分鐘', d: x.note || '' })),
+    ...(w.data || []).map(x => ({ k: 'w', id: x.id, at: x.created_at, t: (WS[x.kind] || { title: x.kind }).title, d: ((x.answers || {}).a || []).find(v => v) || '' }))].sort((a, b) => b.at.localeCompare(a.at));
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet bag" role="dialog" aria-modal="true" aria-labelledby="sheet-h"><h3 id="sheet-h">附上一筆紀錄</h3>
+    ${items.length ? items.map(i => `<button class="nrow" data-pick="${i.k}:${i.id}" style="flex-direction:column;align-items:flex-start;padding:10px 16px;width:100%"><b style="font-size:16px">${esc(i.t)}</b><span class="hint">${dayLabel(twDate(i.at))}${i.d ? ' · ' + esc(i.d.slice(0, 30)) : ''}</span></button>`).join('') : '<div class="empty">還沒有練習或學習單</div>'}
+    <button class="btn soft block" data-sheet="close">取消</button></div>`;
+  document.body.appendChild(o);
+  o.addEventListener('click', ev => {
+    const p = ev.target.closest('[data-pick]');
+    if (p) { const [k, id] = p.dataset.pick.split(':'); const it = items.find(i => i.id === id); pendingAtt = { k, id };
+      document.getElementById('attchip').innerHTML = `<div class="attchip">附上：${esc(it.t)} <button type="button" class="link" data-act="att-x" style="min-height:0">取消</button></div>`; o.remove(); return; }
+    if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove();
+  });
+}
+async function refreshBadge() {
+  if (!S.session || !S.profile) return;
+  const me = S.session.user.id; const isT = S.profile.role === 'teacher';
+  let q = sb.from('messages').select('id', { count: 'exact', head: true }).neq('sender_id', me).is('read_at', null);
+  q = isT ? q.in('class_id', S.teaching.map(c => c.id).concat(['00000000-0000-0000-0000-000000000000'])) : q.eq('student_id', me);
+  const { count } = await q;
+  const a = document.querySelector(`nav.tabs a[href="#/${isT ? 'teacher' : 'chat'}"]`);
+  if (a) { a.querySelector('.dot')?.remove(); if (count) a.insertAdjacentHTML('beforeend', `<span class="dot" aria-label="${count} 則未讀">${count}</span>`); }
+}
+
+// ---------- student: talk to teacher ----------
+routes.chat = async () => {
+  if (S.profile.role === 'teacher') return go('#/teacher?tab=inbox');
+  if (!S.klass) return go('#/join');
+  const me = S.session.user.id, cid = S.klass.id;
+  const [ms, tp] = await Promise.all([
+    sb.from('messages').select('*').eq('class_id', cid).eq('student_id', me).order('created_at'),
+    sb.from('profiles').select('display_name').eq('id', S.klass.teacher_id).maybeSingle()]);
+  if (ms.error) throw ms.error;
+  const tname = ((tp.data && tp.data.display_name) || '') + ' 老師';
+  const att = await attachMap(ms.data);
+  sb.from('messages').update({ read_at: new Date().toISOString() }).eq('class_id', cid).eq('student_id', me).neq('sender_id', me).is('read_at', null).then(() => refreshBadge());
+  setTimeout(() => { window.scrollTo(0, document.body.scrollHeight); listenMessages(`student_id=eq.${me}`, m => appendMsg(m, tname)); }, 0);
+  return `
+  <div class="band"><h1>和${esc(tname)}說話</h1><div class="sub" style="font-size:14px">只有你和老師看得到這裡的對話</div></div>
+  <div class="sec chatsec">
+    ${hint('chat', '練習時的疑問、卡住的地方、想分享的心得，都可以寫給老師。按「＋」可以附上一筆練習或學習單。')}
+    <div class="chat" id="chat">${ms.data.length ? ms.data.map(m => msgHTML(m, me, att, tname)).join('') : '<div class="empty">還沒有對話。寫一句話給老師吧。</div>'}</div>
+  </div>
+  ${composer(me, '寫給老師…')}`;
+};
+
+// ---------- teacher back office ----------
+const tcid = () => { let c = store.get('tc', null); if (!S.teaching.find(x => x.id === c)) c = S.teaching[0] && S.teaching[0].id; return c; };
+function teacherHeader(tab, extra = '') {
+  const cid = tcid(); const cls = S.teaching.find(c => c.id === cid);
+  const tabs = [['students', '學生'], ['inbox', '訊息'], ['audio', '音檔'], ['classes', '班級']];
+  return `<div class="band">
+    <div class="toprow"><img class="logo" src="img/logo.png" alt="正念空間">${S.member ? '<a class="pill" href="#/today" style="padding:0 14px">我的練習 ›</a>' : '<button class="pill" data-act="logout" style="padding:0 14px">登出</button>'}</div>
+    <h1>老師後台</h1>
+    ${S.teaching.length > 1 ? `<select class="input tsel" data-act-change="tc" aria-label="選擇班級">${S.teaching.map(c => `<option value="${c.id}" ${c.id === cid ? 'selected' : ''}>${esc(c.name)}（${esc(c.code)}）</option>`).join('')}</select>` : cls ? `<div class="sub">${esc(cls.name)} · 班級代碼 <b style="letter-spacing:.12em">${esc(cls.code)}</b></div>` : ''}
+    <div class="ttabs">${tabs.map(([k, l]) => `<a href="#/teacher?tab=${k}" class="${tab === k ? 'on' : ''}" ${tab === k ? 'aria-current="page"' : ''}>${l}${extra && k === 'inbox' ? extra : ''}</a>`).join('')}</div>
+  </div>`;
+}
+async function classUnread(cid) {
+  const { data } = await sb.from('messages').select('student_id').eq('class_id', cid).neq('sender_id', S.session.user.id).is('read_at', null);
+  const m = {}; (data || []).forEach(x => m[x.student_id] = (m[x.student_id] || 0) + 1); return m;
+}
+routes.teacher = async () => {
+  if (S.profile.role !== 'teacher') return go('#/teacher-key');
+  const cid = tcid();
+  const tab = qs().get('tab') || (cid ? 'students' : 'classes');
+  const unread = cid ? await classUnread(cid) : {};
+  const totalUnread = Object.values(unread).reduce((a, b) => a + b, 0);
+  const head = teacherHeader(tab, totalUnread ? ` <span class="dot">${totalUnread}</span>` : '');
+  if (tab === 'classes' || !cid) return head + teacherClasses();
+  await loadAvatars(cid);
+  if (tab === 'audio') return head + await teacherAudio();
+  if (tab === 'inbox') {
+    setTimeout(() => listenMessages(`class_id=eq.${cid}`, () => render()), 0);
+    const [ms, mem] = await Promise.all([
+      sb.from('messages').select('*').eq('class_id', cid).order('created_at', { ascending: false }).limit(400),
+      sb.from('class_members').select('user_id,nickname').eq('class_id', cid)]);
+    const names = Object.fromEntries((mem.data || []).map(m => [m.user_id, m.nickname || '同學']));
+    const threads = []; const seen = new Set();
+    for (const m of ms.data || []) if (!seen.has(m.student_id)) { seen.add(m.student_id); threads.push(m); }
+    return head + `<div class="sec">${hint('tinbox', '學生寫給你的訊息都在這裡，有未讀的會排在最上面。點進去就能回覆。')}
+      ${threads.length ? threads.sort((a, b) => (unread[b.student_id] || 0) - (unread[a.student_id] || 0)).map(m => `<a class="trow" href="#/tstudent?id=${m.student_id}&tab=chat">${avatar(m.student_id, names[m.student_id], 44, true)}
+        <span class="trow-main"><b>${esc(names[m.student_id] || '同學')}</b><span class="hint">${m.sender_id === S.session.user.id ? '你：' : ''}${esc((m.body || '（附上一筆紀錄）').slice(0, 34))}</span></span>
+        <span class="trow-side"><span class="hint">${timeLabel(m.created_at)}</span>${unread[m.student_id] ? `<span class="dot">${unread[m.student_id]}</span>` : ''}</span></a>`).join('') : '<div class="empty">還沒有學生傳訊息給你。</div>'}</div>`;
+  }
+  // students
+  const cls = S.teaching.find(c => c.id === cid);
+  const t = todayTW(), ws0 = weekStart(t);
+  const [mem, ss] = await Promise.all([
+    sb.from('class_members').select('user_id,nickname,joined_at').eq('class_id', cid).order('joined_at'),
+    sb.from('practice_sessions').select('user_id,practiced_on,actual_min').eq('class_id', cid).gte('practiced_on', cls.starts_on || addDays(t, -90))]);
+  const st = {};
+  for (const x of ss.data || []) { const o = st[x.user_id] = st[x.user_id] || { wk: 0, days: new Set(), last: '' , total: 0 };
+    o.total += x.actual_min; if (x.practiced_on >= ws0) { o.wk += x.actual_min; o.days.add(x.practiced_on); } if (x.practiced_on > o.last) o.last = x.practiced_on; }
+  const mems = (mem.data || []).filter(m => m.user_id !== S.session.user.id);
+  const weekTotal = mems.reduce((a, m) => a + ((st[m.user_id] || {}).wk || 0), 0);
+  const todayN = mems.filter(m => (st[m.user_id] || {}).last === t).length;
+  const lastTxt = d => { if (!d) return '還沒練習'; const n = Math.round((new Date(t) - new Date(d)) / 864e5); return n === 0 ? '今天' : n === 1 ? '昨天' : n + ' 天前'; };
+  const rows = mems.map(m => { const o = st[m.user_id] || { wk: 0, days: new Set(), last: '' }; const quiet = !o.last || (new Date(t) - new Date(o.last)) / 864e5 >= 4;
+    return { m, o, quiet, html: `<a class="trow" href="#/tstudent?id=${m.user_id}">
+      ${avatar(m.user_id, m.nickname, 44, o.last === t)}
+      <span class="trow-main"><b>${esc(m.nickname || '同學')}</b><span class="hint">本週 ${o.wk} 分鐘 · 練了 ${o.days.size} 天</span></span>
+      <span class="trow-side"><span class="hint ${quiet ? 'warn' : ''}">${lastTxt(o.last)}</span>${unread[m.user_id] ? `<span class="dot">${unread[m.user_id]}</span>` : ''}</span></a>` }; })
+    .sort((a, b) => (unread[b.m.user_id] || 0) - (unread[a.m.user_id] || 0) || (b.quiet - a.quiet));
+  return head + `<div class="sec">
+    ${hint('tstudents', '每位學生這週練了多少、最近一次是哪天。超過 4 天沒練習的會用橘色標出來，可以傳個訊息關心一下。點學生看完整紀錄。')}
+    <div class="grid2"><div class="card"><div class="hint">本週全班</div><b style="font-size:24px">${weekTotal}</b> 分鐘</div><div class="card"><div class="hint">今天練習</div><b style="font-size:24px">${todayN}</b>／${mems.length} 位</div></div>
+    ${rows.length ? rows.map(r => r.html).join('') : `<div class="empty">還沒有學生加入。把班級代碼 <b>${esc(cls.code)}</b> 給學生吧。</div>`}
+  </div>`;
+};
+function teacherClasses() {
+  const d = new Date(); const iso = x => x.toISOString().slice(0, 10); const end = new Date(d.getTime() + 55 * 864e5);
+  return `<div class="sec"><h2>我的班級</h2>
+    ${S.teaching.length ? S.teaching.map(c => `<div class="card"><div class="between"><b>${esc(c.name)}</b><span class="badge" style="font-size:16px;letter-spacing:.12em">${esc(c.code)}</span></div><div class="hint">${esc(c.schedule || '')} · ${esc(c.starts_on || '')} 到 ${esc(c.ends_on || '')}</div>
+      ${S.member && S.member.class_id === c.id ? '' : `<button class="link" data-act="teacher-join" data-code="${esc(c.code)}">我也想用這個帳號加入練習</button>`}</div>`).join('') : '<div class="empty">還沒有班級</div>'}
+  </div>
+  <form class="sec" data-form="new-class" style="padding-bottom:20px">
+    <h2>建立新班級</h2>
+    <label class="lab" for="cn">班級名稱</label><input class="input" id="cn" name="name" placeholder="例如：2027 一月班" required>
+    <label class="lab" for="cs">上課時間</label><input class="input" id="cs" name="schedule" placeholder="例如：每週六上午">
+    <div class="grid2"><div><label class="lab" for="c1">開課</label><input class="input" id="c1" name="starts" type="date" value="${iso(d)}" required></div>
+    <div><label class="lab" for="c2">結業</label><input class="input" id="c2" name="ends" type="date" value="${iso(end)}" required></div></div>
+    <div class="hint">結業日之後，學生會自動進入校友圈。</div>
+    <button class="btn block" type="submit">建立班級</button>
+  </form>`;
+}
+async function teacherAudio() {
+  const { data } = await sb.from('audio_tracks').select('*').order('week').order('sort');
+  const byW = {}; (data || []).forEach(a => (byW[a.week] = byW[a.week] || []).push(a));
+  return `<div class="sec">
+    ${hint('taudio', '上傳你錄的引導音檔，學生就能在「課程」那一週直接播放。mp3 或 m4a 都可以，一個檔案最大 100 MB。')}
+    <form class="card" data-form="audio" style="display:flex;flex-direction:column;gap:10px">
+      <b style="font-size:16px">上傳新的音檔</b>
+      <div class="grid2"><div><label class="lab" for="aw">第幾週</label><select class="input" id="aw" name="week">${S.weeks.map(w => `<option value="${w.week}">第 ${w.week} 週 · ${esc(w.theme)}</option>`).join('')}</select></div>
+      <div><label class="lab" for="am">長度（分鐘）</label><input class="input" id="am" name="minutes" type="number" min="1" max="120" placeholder="例如 30"></div></div>
+      <label class="lab" for="at">標題</label><input class="input" id="at" name="title" required placeholder="例如：身體掃描（30 分鐘）">
+      <label class="lab" for="af">音檔</label><input class="input" id="af" name="file" type="file" accept="audio/*" required style="padding:10px">
+      <div class="hint" id="aprog"></div>
+      <button class="btn block" type="submit">上傳</button>
+    </form>
+    ${S.weeks.map(w => byW[w.week] ? `<h2 style="font-size:16px">第 ${w.week} 週 · ${esc(w.theme)}</h2>${byW[w.week].map(a => `<div class="card"><div class="between"><b>${esc(a.title)}</b><button class="link" data-act="aud-del" data-id="${a.id}" data-url="${esc(a.url)}" style="color:#9b3b2e;min-height:0">刪除</button></div><audio controls preload="none" src="${esc(a.url)}" style="width:100%;margin-top:6px"></audio></div>`).join('')}` : '').join('') || '<div class="empty">還沒有上傳音檔</div>'}
+    <div style="height:12px"></div></div>`;
+}
+routes.tstudent = async () => {
+  if (S.profile.role !== 'teacher') return go('#/today');
+  const sid = qs().get('id'), tab = qs().get('tab') || 'log', cid = tcid(), me = S.session.user.id;
+  const [mem, ss, ws, ms] = await Promise.all([
+    sb.from('class_members').select('nickname').eq('class_id', cid).eq('user_id', sid).maybeSingle(),
+    sb.from('practice_sessions').select('*').eq('user_id', sid).order('created_at', { ascending: false }).limit(120),
+    sb.from('worksheet_entries').select('*').eq('user_id', sid).order('created_at', { ascending: false }).limit(60),
+    sb.from('messages').select('*').eq('class_id', cid).eq('student_id', sid).order('created_at')]);
+  const name = (mem.data && mem.data.nickname) || '同學';
+  await loadAvatars(cid);
+  const unreadN = (ms.data || []).filter(m => m.sender_id !== me && !m.read_at).length;
+  const t = todayTW(), ws0 = weekStart(t);
+  const wk = (ss.data || []).filter(x => x.practiced_on >= ws0);
+  const head = `<div class="band"><div class="toprow"><a class="pill" href="#/teacher?tab=students" style="padding:0 14px">‹ 學生</a></div>
+    <h1 class="who">${avatar(sid, name, 52)}${esc(name)}</h1><div class="sub" style="font-size:14px">本週 ${wk.reduce((a, x) => a + x.actual_min, 0)} 分鐘 · 練了 ${new Set(wk.map(x => x.practiced_on)).size} 天 · 總共 ${(ss.data || []).length} 次練習</div>
+    <div class="ttabs">${[['log', '練習'], ['ws', '學習單'], ['chat', '對話']].map(([k, l]) => `<a href="#/tstudent?id=${sid}&tab=${k}" class="${tab === k ? 'on' : ''}">${l}${k === 'chat' && unreadN ? ` <span class="dot">${unreadN}</span>` : ''}</a>`).join('')}</div></div>`;
+  if (tab === 'chat') {
+    const att = await attachMap(ms.data || []);
+    sb.from('messages').update({ read_at: new Date().toISOString() }).eq('class_id', cid).eq('student_id', sid).neq('sender_id', me).is('read_at', null).then(() => {});
+    setTimeout(() => { window.scrollTo(0, document.body.scrollHeight); listenMessages(`student_id=eq.${sid}`, m => appendMsg(m, name)); }, 0);
+    return head + `<div class="sec chatsec"><div class="chat" id="chat">${(ms.data || []).length ? ms.data.map(m => msgHTML(m, me, att, name)).join('') : `<div class="empty">還沒有對話。可以先問候一下${esc(name)}。</div>`}</div></div>${composer(sid, '回覆' + name + '…')}`;
+  }
+  if (tab === 'ws') return head + `<div class="sec">${(ws.data || []).length ? ws.data.map(x => { const a = x.answers || {}; return `<div class="card"><div class="between"><b>${esc((WS[x.kind] || { title: x.kind }).title)}${a.week ? ' · 第 ' + a.week + ' 週' : ''}</b><span class="hint">${dayLabel(twDate(x.created_at)).replace(/^.* · /, '')}</span></div>${(a.q || []).map((q, i) => `<div style="margin-top:8px"><div class="hint" style="font-weight:700">${esc(q)}</div><div style="font-size:15px;line-height:1.7;white-space:pre-wrap">${esc((a.a || [])[i] || '—')}</div></div>`).join('')}<div class="hint" style="margin-top:6px">${x.visibility === 'class' ? '分享給同學' : '只給老師看'}</div></div>`; }).join('') : '<div class="empty">還沒有學習單。</div>'}<div style="height:12px"></div></div>`;
+  let last = '', list = '';
+  for (const x of ss.data || []) { if (x.practiced_on !== last) { list += `<div class="hint" style="margin-top:6px;font-weight:700">${dayLabel(x.practiced_on)}</div>`; last = x.practiced_on; }
+    list += `<div class="card"><div class="between"><b>${esc(x.custom_name || typeName(x.practice_type))}</b><span class="hint">${x.actual_min} 分鐘${x.planned_min ? '（設定 ' + x.planned_min + '）' : ''}</span></div>${x.note ? `<div style="font-size:15px;line-height:1.6;margin-top:4px">${esc(x.note)}</div>` : ''}<div class="hint" style="margin-top:4px">${x.visibility === 'class' ? '分享給同學' : '只給老師看'}</div></div>`; }
+  return head + `<div class="sec">${list || '<div class="empty">還沒有練習紀錄。</div>'}<div style="height:12px"></div></div>`;
+};
+
 // ---------- coming next ----------
 const soon = (title, what) => () => `<div class="band"><h1>${title}</h1></div><div class="soon">${what}<br><br>這一頁會在下一批開放。</div>`;
-routes.chat = soon('老師', '和老師的私密對話');
 
 // ---------- first-time walkthrough (操作教學) ----------
 const TOUR = [
@@ -669,7 +1579,7 @@ const TOUR = [
   { t: '#tbtns', h: '3. 開始練習', b: '按「開始練習」，碼錶會從 0 開始計時。練完按「結束」，再確認實際分鐘、寫一句觀察。' },
   { t: '[data-tour=direct]', h: '練完才想到要記？', b: '沒有用碼錶也沒關係，按這裡直接記錄分鐘數。' },
   { t: '[data-tour=badge]', h: '4. 多做幾種，×1.5', b: '同一天做到第 3 種不同的練習，之後每次的分鐘都 ×1.5。' },
-  { t: '[data-tour=pill]', h: '5. 你的小念獸', b: '每次練習都會幫蛋保溫，滿 40 分鐘就孵化，之後一起長大。點這裡看念獸和「怎麼玩」規則。' },
+  { t: '[data-tour=pill]', h: '5. 你的小念獸', b: '點這裡進到大巢，把籃子裡的蛋放進巢。之後做那種練習就會幫蛋保溫，滿 40 分鐘孵化，再一起長大。' },
   { t: 'nav.tabs', h: '6. 其他地方', b: '下面可以看課程、自己的紀錄、同學的練習，還有和老師私下說話。' },
   { t: null, h: '準備好了', b: '從一個小小的練習開始就好。三分鐘呼吸空間，也是很好的開始。', last: true }
 ];
@@ -712,10 +1622,12 @@ document.addEventListener('keydown', e => { if (tourI >= 0 && e.key === 'Escape'
 // ---------- events ----------
 const step = (m, d) => Math.max(1, Math.min(180, d > 0 ? (m < 10 ? m + 1 : m + 5) : (m <= 10 ? m - 1 : m - 5)));
 $app.addEventListener('input', e => {
+  if (e.target.matches('.composer textarea')) { e.target.style.height = 'auto'; e.target.style.height = Math.min(160, e.target.scrollHeight) + 'px'; }
   const k = e.target.dataset.bind; if (k) { T[k] = e.target.value; saveT(); updateTimerUI(); }
   const d = e.target.dataset.bindD; if (d && D) { D[d] = e.target.value; store.set('pending', D); }
 });
 $app.addEventListener('change', e => {
+  if (e.target.dataset.actChange === 'tc') { store.set('tc', e.target.value); render(); return; }
   if (e.target.name === 'vis' && e.target.type === 'radio') e.target.closest('.seg').querySelectorAll('label').forEach(l => l.classList.toggle('on', l.contains(e.target))); if (e.target.dataset.bindD === 'type' && D) { D.type = e.target.value; store.set('pending', D); render(); } });
 
 $app.addEventListener('click', async e => {
@@ -724,6 +1636,19 @@ $app.addEventListener('click', async e => {
   const rerender = () => render();
   switch (a) {
     case 'reload': location.reload(); break;
+    case 'nest': nestSheet(b.dataset.id); break;
+    case 'mon-tap': break;
+    case 'att': attPicker(); break;
+    case 'att-x': pendingAtt = null; document.getElementById('attchip').innerHTML = ''; break;
+    case 'aud-del': { if (!confirm('刪除這個音檔？學生就聽不到了。')) break; const path = b.dataset.url.split('/audio/')[1];
+      if (path) await sb.storage.from('audio').remove([decodeURIComponent(path)]);
+      const { error } = await sb.from('audio_tracks').delete().eq('id', b.dataset.id); if (error) toast(niceErr(error)); else { toast('刪除了'); render(); } break; }
+    case 'bag': bagSheet(); break;
+    case 'raisin': raisinSheet(); break;
+    case 'dex-v': dexSheet(b.dataset.id); break;
+    case 'me-partner': partnerSheet(); break;
+    case 'invite': shareInvite(); break;
+    case 'place-egg-r': { b.disabled = true; const { error } = await sb.rpc('place_egg', { p_type: b.dataset.id }); if (error) { toast(niceErr(error)); b.disabled = false; break; } b.closest('.sandcard').innerHTML = '<div style="font-size:16px"><b>蛋放好了！</b>下次做' + esc(typeName(b.dataset.id)) + '就會幫牠保溫。</div>'; break; }
     case 'hint-x': store.set('hint.' + b.dataset.k, 1); b.closest('.hintcard').remove(); break;
     case 'back': history.length > 1 ? history.back() : go('#/log'); break;
     case 'react': {
@@ -814,7 +1739,12 @@ $app.addEventListener('submit', async e => {
     } else if (kind === 'join') {
       const { error } = await sb.rpc('join_class', { p_code: String(fd.get('code')).trim(), p_nickname: String(fd.get('nick')).trim() });
       if (error) throw error;
-      await loadMe(); toast('歡迎！籃子裡有 3 顆蛋等你孵'); go('#/today');
+      await loadMe(); store.set('invcode', null); toast('歡迎！籃子裡有 3 顆蛋等你孵'); await useInvite(); go('#/today');
+    } else if (kind === 'myname') {
+      const { data, error } = await sb.rpc('set_my_name', { p_name: String(fd.get('n')) });
+      if (error) throw error;
+      S.profile.display_name = data; if (S.member) S.member.nickname = data;
+      document.getElementById('me-name').textContent = data; toast('名字改好了：' + data);
     } else if (kind === 'teacher-key') {
       const { error } = await sb.rpc('become_teacher', { p_key: String(fd.get('key')) });
       if (error) throw error;
@@ -830,6 +1760,27 @@ $app.addEventListener('submit', async e => {
       const { error } = await sb.from('worksheet_entries').insert({ user_id: S.session.user.id, class_id: S.member ? S.member.class_id : null, kind: f.dataset.kind, visibility: fd.get('vis'), answers: { week: wk, q: qa.map(t => t.dataset.q), a } });
       if (error) throw error;
       toast('已儲存'); go('#/log');
+    } else if (kind === 'msg') {
+      const body = String(fd.get('body') || '').trim();
+      if (!body && !pendingAtt) return;
+      const row = { class_id: S.profile.role === 'teacher' && f.dataset.student !== S.session.user.id ? tcid() : S.klass.id, student_id: f.dataset.student, sender_id: S.session.user.id, body: body || null,
+        attached_session_id: pendingAtt && pendingAtt.k === 's' ? pendingAtt.id : null, attached_worksheet_id: pendingAtt && pendingAtt.k === 'w' ? pendingAtt.id : null };
+      const { data, error } = await sb.from('messages').insert(row).select().single();
+      if (error) throw error;
+      f.reset(); pendingAtt = null; document.getElementById('attchip').innerHTML = '';
+      appendMsg(data, '');
+    } else if (kind === 'audio') {
+      const file = fd.get('file'); if (!file || !file.size) throw new Error('請選一個音檔');
+      if (file.size > 100 * 1024 * 1024) throw new Error('檔案太大了，最大 100 MB');
+      const prog = document.getElementById('aprog'); prog.textContent = '上傳中…大檔案可能要一兩分鐘，請不要關掉畫面';
+      const ext = (file.name.split('.').pop() || 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const path = `w${fd.get('week')}/${Date.now()}.${ext}`;
+      const up = await sb.storage.from('audio').upload(path, file, { contentType: file.type || 'audio/mpeg' });
+      if (up.error) { prog.textContent = ''; throw up.error; }
+      const url = sb.storage.from('audio').getPublicUrl(path).data.publicUrl;
+      const { error } = await sb.from('audio_tracks').insert({ week: +fd.get('week'), title: String(fd.get('title')).trim(), url, minutes: fd.get('minutes') ? +fd.get('minutes') : null, sort: Date.now() % 100000 });
+      if (error) throw error;
+      toast('上傳好了，學生可以在課程頁聽到'); render();
     } else if (kind === 'comment') {
       const body = String(fd.get('body')).trim(); if (!body) return;
       const { error } = await sb.from('comments').insert({ session_id: f.dataset.sid, user_id: S.session.user.id, body });
@@ -842,7 +1793,7 @@ $app.addEventListener('submit', async e => {
         p_note: D.note || null, p_visibility: D.vis, p_class: S.member ? S.member.class_id : null
       });
       if (error) throw error;
-      D = null; store.set('pending', null);
+      S.lastType = D.type; D = null; store.set('pending', null);
       S.lastResult = data; await loadGame(); go('#/result');
     }
   } catch (err) {
@@ -850,6 +1801,20 @@ $app.addEventListener('submit', async e => {
     box.textContent = niceErr(err); if (!box.parentNode) f.prepend(box);
   } finally { busy = false; if (btn) btn.disabled = false; }
 });
+
+// ---------- invite link (#/join?code=XXX&inv=UID) ----------
+(function grabInvite() {
+  const q = new URLSearchParams((location.hash.split('?')[1]) || '');
+  if (q.get('inv')) { store.set('inv', q.get('inv')); loginMode = 'signup'; }
+  if (q.get('code')) store.set('invcode', q.get('code').toUpperCase());
+})();
+async function useInvite() {
+  const inv = store.get('inv', null); if (!inv) return;
+  store.set('inv', null);
+  if (inv === S.session.user.id) return;
+  const { error } = await sb.rpc('accept_invite', { p_inviter: inv });
+  if (!error) toast('你和邀請你的朋友，各拿到 1 顆蛋');
+}
 
 // ---------- start ----------
 sb.auth.onAuthStateChange((ev, session) => {
