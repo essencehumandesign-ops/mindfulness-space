@@ -1,0 +1,9 @@
+{
+  "name": "正念空間",
+  "short_name": "正念空間",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f6f8f7",
+  "theme_color": "#577b79",
+  "icons": [{ "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}
