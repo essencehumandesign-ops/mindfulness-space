@@ -2448,10 +2448,10 @@ $app.addEventListener('submit', async e => {
       await render(); document.getElementById('p-' + f.dataset.sid)?.scrollIntoView({ block: 'center' });
     } else if (kind === 'done') {
       if (D.type === 'custom' && !(D.custom || '').trim()) throw new Error('先幫自訂練習取個名字');
-      if (D.min > 30 && D.okLong !== D.min) {
+      if ((D.planned ? D.min > D.planned : D.min > 120) && D.okLong !== D.min) {
         f.querySelector('.longask')?.remove();
         const box = Object.assign(document.createElement('div'), { className: 'longask', role: 'alert' });
-        box.innerHTML = `<b>你真的練習了 ${D.min} 分鐘嗎？</b><span>練很久很棒，只是想確認計時器沒有忘了關 ♡</span><div class="row" style="gap:8px"><button type="button" class="btn" data-long="yes" style="flex:1;white-space:nowrap">沒錯，存起來</button><button type="button" class="btn soft" data-long="fix" style="flex:1">我改一下</button></div>`;
+        box.innerHTML = `<b>你真的練習了 ${D.min} 分鐘嗎？</b><span>${D.planned ? '比設定的 ' + D.planned + ' 分鐘還久，' : ''}練很久很棒，只是想確認計時器沒有忘了關 ♡</span><div class="row" style="gap:8px"><button type="button" class="btn" data-long="yes" style="flex:1;white-space:nowrap">沒錯，存起來</button><button type="button" class="btn soft" data-long="fix" style="flex:1">我改一下</button></div>`;
         f.querySelector('[type=submit]').before(box); box.scrollIntoView({ block: 'center', behavior: 'smooth' });
         box.addEventListener('click', ev => { const k = ev.target.closest('[data-long]'); if (!k) return;
           if (k.dataset.long === 'yes') { D.okLong = D.min; box.remove(); f.requestSubmit(); } else { box.remove(); document.getElementById('dmin')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } });
