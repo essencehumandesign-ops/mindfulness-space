@@ -1393,50 +1393,78 @@ routes.ws = () => {
 
 // ---------- my log ----------
 routes.log = async () => {
-  const uid = S.session.user.id; const t = todayTW(); const since = addDays(t, -60);
-  const [s, w] = await Promise.all([
-    sb.from('practice_sessions').select('*').eq('user_id', uid).gte('practiced_on', since).order('created_at', { ascending: false }),
-    sb.from('worksheet_entries').select('*').eq('user_id', uid).gte('created_at', since).order('created_at', { ascending: false })
+  const uid = S.session.user.id; const t = todayTW();
+  const m = /^\d{4}-\d{2}$/.test(qs().get('m') || '') && qs().get('m') <= t.slice(0, 7) ? qs().get('m') : t.slice(0, 7);
+  const selD = /^\d{4}-\d{2}-\d{2}$/.test(qs().get('d') || '') && qs().get('d').startsWith(m) ? qs().get('d') : null;
+  const f = qs().get('f') || 'all';
+  const [yy, mm] = m.split('-').map(Number);
+  const mStart = m + '-01'; const nextM = mm === 12 ? `${yy + 1}-01` : `${yy}-${String(mm + 1).padStart(2, '0')}`;
+  const prevM = mm === 1 ? `${yy - 1}-12` : `${yy}-${String(mm - 1).padStart(2, '0')}`;
+  const mEnd = addDays(nextM + '-01', -1);
+  const isoFrom = new Date(Date.parse(mStart + 'T00:00:00+08:00')).toISOString(), isoTo = new Date(Date.parse(nextM + '-01T00:00:00+08:00')).toISOString();
+  const [s, w, cr] = await Promise.all([
+    sb.from('practice_sessions').select('*').eq('user_id', uid).gte('practiced_on', mStart).lte('practiced_on', mEnd).order('created_at', { ascending: false }),
+    sb.from('worksheet_entries').select('*').eq('user_id', uid).gte('created_at', isoFrom).lt('created_at', isoTo).order('created_at', { ascending: false }),
+    sb.from('creatures').select('id,family_id,stage,variant_id,nickname,golden,hatched_at,finalized_at').eq('user_id', uid).or(`and(hatched_at.gte.${isoFrom},hatched_at.lt.${isoTo}),and(finalized_at.gte.${isoFrom},finalized_at.lt.${isoTo})`)
   ]);
   if (s.error) throw s.error; if (w.error) throw w.error;
-  const f = qs().get('f') || 'all';
-  const ws0 = weekStart(t);
-  const wkS = s.data.filter(x => x.practiced_on >= ws0);
-  const mins = wkS.reduce((a, x) => a + x.actual_min, 0);
-  const days = new Set(wkS.map(x => x.practiced_on));
-  const dots = [...'一二三四五六日'].map((l, i) => { const d = addDays(ws0, i); const on = days.has(d); return `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:#f4f8f7"><span style="width:26px;height:26px;border-radius:50%;${on ? 'background:#ecebc9' : 'border:2px solid rgba(255,255,255,.45)'};${d === t ? 'outline:2px solid #fff;outline-offset:2px' : ''}"></span>${l}</div>`; }).join('');
-  const mon = t.slice(0, 7); const attN = {};
-  for (const x of s.data) if (x.attitude && x.practiced_on.slice(0, 7) === mon) attN[x.attitude] = (attN[x.attitude] || 0) + 1;
+  const sess = s.data, wsl = w.data, crs = cr.error ? [] : (cr.data || []);
+  // 這個月的數字
+  const mins = sess.reduce((a, x) => a + x.actual_min, 0);
+  const days = new Set(sess.map(x => x.practiced_on));
+  const byType = {}; for (const x of sess) byType[x.practice_type] = (byType[x.practice_type] || 0) + 1;
+  const topType = Object.entries(byType).sort((a, b) => b[1] - a[1])[0];
+  // 日曆
+  const famOfDay = {};
+  for (const x of sess) { const fam = (S.types.find(tt => tt.id === x.practice_type) || {}).family_id; (famOfDay[x.practiced_on] = famOfDay[x.practiced_on] || new Set()).add(fam); }
+  const lead = (new Date(mStart + 'T00:00:00Z').getUTCDay() + 6) % 7; const nDays = Number(mEnd.slice(8));
+  let cells = '';
+  for (let k = 0; k < lead; k++) cells += '<span class="cal-e"></span>';
+  for (let dn = 1; dn <= nDays; dn++) {
+    const d = `${m}-${String(dn).padStart(2, '0')}`; const fams = [...(famOfDay[d] || [])];
+    const fut = d > t;
+    cells += fut ? `<span class="cal-d fut"><b>${dn}</b></span>` : `<a class="cal-d ${fams.length ? 'on' : ''} ${d === t ? 'today' : ''} ${d === selD ? 'sel' : ''}" href="#/log?m=${m}&d=${d}${f !== 'all' ? '&f=' + f : ''}" aria-label="${dn} 日${fams.length ? '，有練習' : ''}"><b>${dn}</b><i>${fams.slice(0, 4).map(fm => `<em style="background:${esc((S.families[fm] || {}).color || '#9cc7a3')}"></em>`).join('')}</i></a>`;
+  }
+  const famKey = [...new Set(Object.values(famOfDay).flatMap(x => [...x]))].map(fm => `<span><em style="background:${esc((S.families[fm] || {}).color || '#ccc')}"></em>${esc((S.families[fm] || {}).name_zh || '')}</span>`).join('');
+  // 態度
+  const attN = {}; for (const x of sess) if (x.attitude) attN[x.attitude] = (attN[x.attitude] || 0) + 1;
   const attMax = Math.max(1, ...Object.values(attN));
-  const attBox = (S.attitudes || []).length ? `<div class="card attmonth"><div class="between"><b style="font-size:18px">這個月練到的態度</b><span class="hint">${Object.values(attN).reduce((a, b) => a + b, 0)} 次</span></div>
-    ${Object.keys(attN).length ? `<div class="attbars">${S.attitudes.map(a => `<div class="attbar ${attN[a.id] ? '' : 'zero'}"><span>${esc(a.name_zh)}</span><i><b style="width:${(attN[a.id] || 0) / attMax * 100}%"></b></i><em>${attN[a.id] || ''}</em></div>`).join('')}</div>`
-      : '<div class="hint" style="font-size:16px">練習完選「今天我注意到……」，這裡就會慢慢長出你的態度地圖。</div>'}</div>` : '';
+  const attBox = (S.attitudes || []).length && Object.keys(attN).length ? `<div class="card attmonth"><div class="between"><b style="font-size:18px">這個月練到的態度</b><span class="hint">${Object.values(attN).reduce((a, b) => a + b, 0)} 次</span></div>
+    <div class="attbars">${S.attitudes.map(a => `<div class="attbar ${attN[a.id] ? '' : 'zero'}"><span>${esc(a.name_zh)}</span><i><b style="width:${(attN[a.id] || 0) / attMax * 100}%"></b></i><em>${attN[a.id] || ''}</em></div>`).join('')}</div></div>` : '';
+  // 日記內容
+  const vis = v => ({ class: '分享給大家', teacher: '只給老師看', private: '只有自己' }[v] || '');
   const items = [];
-  if (f === 'all' || f === 'p') for (const x of s.data) items.push({ d: x.practiced_on, at: x.created_at, html: `<div class="card"><div class="between"><b>${esc(x.custom_name || typeName(x.practice_type))}</b><span class="hint">${x.actual_min} 分鐘${Number(x.credited_min) > x.actual_min ? ' ×1.5' : ''}</span></div>${x.note ? `<div style="font-size:15px;line-height:1.6;margin-top:4px">${esc(x.note)}</div>` : ''}<div class="hint" style="margin-top:4px">${x.attitude && S.att && S.att[x.attitude] ? `<span class="atttag sm">${esc(S.att[x.attitude].name_zh)}</span> ` : ''}${({ class: '分享給同學', teacher: '只給老師看', private: '只有自己' }[x.visibility] || '')}</div></div>` });
-  for (const x of w.data) {
+  if (f === 'all' || f === 'p') for (const x of sess) items.push({ d: x.practiced_on, at: x.created_at, html: `<div class="card diary-p"><div class="between"><b>${esc(x.custom_name || typeName(x.practice_type))}</b><span class="hint">${x.actual_min} 分鐘${Number(x.credited_min) > x.actual_min ? ' ×1.5' : ''} · ${new Date(x.created_at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Taipei' })}</span></div>${x.note ? `<div class="diary-note">${esc(x.note)}</div>` : ''}<div class="hint" style="margin-top:4px">${x.attitude && S.att && S.att[x.attitude] ? `<span class="atttag sm">${esc(S.att[x.attitude].name_zh)}</span> ` : ''}${vis(x.visibility)}</div></div>` });
+  for (const x of wsl) {
     const isR = x.kind === 'reflection';
     if (f === 'all' || (f === 'w' && !isR) || (f === 'r' && isR)) {
       const a = x.answers || {}; const first = (a.a || []).find(v => v) || '';
-      items.push({ d: twDate(x.created_at), at: x.created_at, html: `<div class="card"><div class="between"><b>${esc((WS[x.kind] || { title: x.kind }).title)}${a.week ? ` <span class="hint">第 ${a.week} 週</span>` : ''}</b><span class="tag">${isR ? '反思' : '學習單'}</span></div><div style="font-size:15px;line-height:1.6;margin-top:4px">${esc(first.slice(0, 80))}${first.length > 80 ? '…' : ''}</div><div class="between"><span class="hint">${({ class: '分享給同學', teacher: '只給老師看', private: '只有自己' }[x.visibility] || '')}</span><a class="link" href="#/wsview?id=${x.id}" style="font-size:13px">看全部</a></div></div>` });
+      items.push({ d: twDate(x.created_at), at: x.created_at, html: `<div class="card"><div class="between"><b>${esc((WS[x.kind] || { title: x.kind }).title)}${a.week ? ` <span class="hint">第 ${a.week} 週</span>` : ''}</b><span class="tag">${isR ? '反思' : '學習單'}</span></div><div class="diary-note">${esc(first.slice(0, 80))}${first.length > 80 ? '…' : ''}</div><div class="between"><span class="hint">${vis(x.visibility)}</span><a class="link" href="#/wsview?id=${x.id}" style="font-size:14px">看全部</a></div></div>` });
     }
   }
-  items.sort((a, b) => b.at.localeCompare(a.at));
+  if (f === 'all' || f === 'c') for (const c of crs) {
+    const i = creatureInfo(c);
+    if (c.hatched_at && c.hatched_at >= isoFrom && c.hatched_at < isoTo) items.push({ d: twDate(c.hatched_at), at: c.hatched_at, html: `<div class="card diary-mon">${creatureImg({ ...c, stage: 1, variant_id: null }, 56, { full: true, bare: true })}<div><b>孵出了一隻${esc((S.stages[c.family_id + ':1'] || {}).name_zh || i.fam.name_zh)}${c.golden ? '（金蛋）' : ''}</b><div class="hint">${esc(i.fam.name_zh)}家族${c.nickname ? '，後來取名叫「' + esc(c.nickname) + '」' : ''}</div></div></div>` });
+    if (c.finalized_at && c.finalized_at >= isoFrom && c.finalized_at < isoTo) items.push({ d: twDate(c.finalized_at), at: c.finalized_at, html: `<div class="card diary-mon final">${creatureImg(c, 56, { full: true, bare: true })}<div><b>${esc(i.name)}長到最終型態了 ✦</b><div class="hint">${esc(((S.variants[c.variant_id] || {}).concept) || '')}</div></div></div>` });
+  }
+  const shown = selD ? items.filter(x => x.d === selD) : items;
+  shown.sort((a, b) => b.at.localeCompare(a.at));
   let last = '', list = '';
-  for (const it of items) { if (it.d !== last) { list += `<div class="hint" style="margin-top:6px;font-weight:700">${dayLabel(it.d)}</div>`; last = it.d; } list += it.html; }
-  const fil = [['all', '全部'], ['p', '練習'], ['w', '學習單'], ['r', '反思']].map(([k, l]) => `<a class="chip sm ${f === k ? 'on' : ''}" href="#/log?f=${k}" style="text-decoration:none;display:flex;align-items:center">${l}</a>`).join('');
+  for (const it of shown) { if (it.d !== last) { list += `<div class="diary-day">${dayLabel(it.d)}</div>`; last = it.d; } list += it.html; }
+  const fil = [['all', '全部'], ['p', '練習'], ['c', '念獸'], ['w', '學習單'], ['r', '反思']].map(([k, l]) => `<a class="chip sm ${f === k ? 'on' : ''}" href="#/log?m=${m}${selD ? '&d=' + selD : ''}&f=${k}" style="text-decoration:none;display:flex;align-items:center">${l}</a>`).join('');
   return `
   <div class="band">
-    <div class="toprow"><h1>我的紀錄</h1><button class="btn white" data-act="direct" style="min-height:40px;font-size:14px;padding:0 16px">＋ 補記一筆</button></div>
-    <div class="between"><span class="sub">這一週</span><span><b style="font-size:26px">${mins}</b> 分鐘</span></div>
-    <div style="display:flex;justify-content:space-between">${dots}</div>
-    <div class="sub" style="font-size:13px">練習 ${days.size}／7 天 · 沒練習的那天也沒關係，回來就好</div>
+    <h1>我的練習日記</h1>
+    <div class="monthnav"><a href="#/log?m=${prevM}" aria-label="上個月">‹</a><b>${yy} 年 ${mm} 月</b>${m < t.slice(0, 7) ? `<a href="#/log?m=${nextM}" aria-label="下個月">›</a>` : '<span></span>'}</div>
+    <div class="monthstat"><div><b>${days.size}</b><small>天有練習</small></div><div><b>${mins}</b><small>分鐘</small></div><div><b>${topType ? esc(typeName(topType[0])) : '—'}</b><small>最常做的練習</small></div></div>
   </div>
   <div class="sec">
-    ${hint('log', '這裡是你自己的練習、學習單和反思。選「分享給大家」的才會出現在「大家」，選「只有自己」的老師也看不到。')}
+    ${hint('log', '這是你的練習日記。點日曆上的某一天，可以看那天做了什麼；按上面的 ‹ › 可以翻到以前的月份。練習請在「今天」記錄。')}
+    <div class="card cal"><div class="cal-h">${[...'一二三四五六日'].map(x => `<span>${x}</span>`).join('')}</div><div class="cal-g">${cells}</div>${famKey ? `<div class="cal-key">${famKey}</div>` : ''}</div>
     ${attBox}
     <div class="chips">${fil}</div>
-    ${f === 'w' || f === 'r' || f === 'all' ? `<div class="row" style="gap:8px;flex-wrap:wrap">${['pleasant', 'unpleasant', 'communication', 'nourishing', 'plan'].map(k => `<a class="chip sm" href="#/ws?kind=${k}" style="text-decoration:none;display:flex;align-items:center">＋ ${WS[k].title}</a>`).join('')}</div>` : ''}
-    ${list || '<div class="empty">還沒有紀錄。</div>'}
+    ${selD ? `<div class="between"><b style="font-size:18px">${dayLabel(selD)}</b><a class="link" href="#/log?m=${m}${f !== 'all' ? '&f=' + f : ''}" style="font-size:15px">看整個月</a></div>` : ''}
+    ${list || `<div class="empty">${selD ? '這一天沒有紀錄。休息也是照顧自己。' : '這個月還沒有紀錄。'}</div>`}
     <div style="height:8px"></div>
   </div>`;
 };
