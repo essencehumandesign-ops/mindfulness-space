@@ -223,6 +223,7 @@ function navBar(a) {
   return `<nav class="tabs" aria-label="主要選單">${t.map(([k, l, i]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${i}${l}</a>`).join('')}</nav>`;
 }
 
+const famPractice = fid => S.types.filter(t => t.family_id === fid).map(t => t.name_zh).join('或') || '練習';
 const isSolo = () => !S.member && S.profile && S.profile.solo && S.profile.role !== 'teacher';
 
 // ---------- login ----------
@@ -368,6 +369,7 @@ routes.done = () => {
   const t = S.types.find(x => x.id === D.type);
   const name = D.type === 'custom' ? (D.custom || '自訂練習') : t.name_zh;
   const p = partner();
+  const growHere = S.creatures.filter(c => c.stage < 4 && c.location !== 'forest' && c.family_id === t.family_id);
   const timed = D.timedSec != null ? Math.floor(D.timedSec / 60) + ' 分 ' + (D.timedSec % 60) + ' 秒' : null;
   return `
   <div class="band" style="flex-direction:row;align-items:center;gap:16px;padding-top:calc(28px + env(safe-area-inset-top))">
@@ -375,7 +377,7 @@ routes.done = () => {
     <div><h1 style="font-size:25px">練習完成</h1><div class="sub" style="font-size:14px">${esc(name)}${timed ? ' · 碼錶 ' + timed : ''}</div></div>
   </div>
   <form class="form" data-form="done">
-    ${p ? `<div class="sandcard">${creatureImg(p, 56, { full: true, bare: true })}<div style="font-size:14px;line-height:1.5"><b>${esc(creatureInfo(p).name)}會一起長大</b><br><span style="font-size:13px;color:var(--olive)">所有住在家裡的念獸，都會吃到這次的分鐘</span></div></div>`
+    ${growHere.length ? `<div class="sandcard">${creatureImg(growHere[0], 56, { full: true, bare: true })}<div style="font-size:15px;line-height:1.5"><b>${growHere.map(c => esc(creatureInfo(c).name)).join('、')}會長大</b><br><span style="font-size:14px;color:var(--olive)">做${esc(t.name_zh)}，只會養${esc((S.families[t.family_id] || {}).name_zh || '')}家族的念獸</span></div></div>`
       : `<div class="sandcard"><img src="img/egg.png" alt=""><div style="font-size:14px;line-height:1.5"><b>蛋正在等你</b><br><span style="font-size:13px;color:var(--olive)">這次練習會放進「${esc(t.name_zh)}巢」孵蛋</span></div></div>`}
     <div class="between"><h2 style="margin:0;font-size:17px">實際練習時間</h2>${D.timedSec != null ? `<span class="hint">碼錶：${Math.max(1, Math.round(D.timedSec / 60))} 分鐘</span>` : ''}</div>
     <div class="row">
@@ -453,7 +455,9 @@ routes.result = () => {
       ${parts.join('')}
       ${egg}
       ${r.new_eggs ? `<div class="sandcard"><img src="img/egg.png" alt=""><div><b>拿到 ${r.new_eggs} 顆新蛋</b><br><span style="font-size:13px">練習滿 2 天的獎勵，已放進籃子</span></div></div>` : ''}
-      ${!parts.length && !r.hatched && pi ? `<div class="sandcard">${creatureImg(partner(), 56, { full: true, bare: true })}<div style="font-size:14px"><b>${esc(pi.name)}吃飽了 +${Number(r.credited_min)} 分鐘</b>${pi.next ? `<br><span style="font-size:13px">再 ${pi.next.left} 分鐘就會長大</span>` : ''}</div></div>` : ''}
+      ${!parts.length && !r.hatched ? (() => { const tt = S.types.find(x => x.id === S.lastType) || {}; const fc = S.creatures.find(c => c.stage < 4 && c.location !== 'forest' && c.family_id === tt.family_id);
+        if (!fc) return ''; const fi = creatureInfo(fc);
+        return `<div class="sandcard">${creatureImg(fc, 56, { full: true, bare: true })}<div style="font-size:15px"><b>${esc(fi.name)}吃飽了 +${Number(r.credited_min)} 分鐘</b>${fi.next ? `<br><span style="font-size:14px">再做 ${fi.next.left} 分鐘${esc(famPractice(fc.family_id))}就會長大</span>` : ''}</div></div>`; })() : ''}
       ${S.lastType === 'eating' ? `<div class="sandcard raisin-card">${RAISIN}<div><b>拿到 1 顆葡萄乾</b><br><span style="font-size:15px">到「我的念獸」，可以餵給念獸當點心</span></div></div>` : ''}
       <a class="btn block" href="#/today">回到今天</a>
       <a class="btn soft block" href="#/companion">看我的念獸</a>
@@ -643,7 +647,7 @@ async function maybeGreet() {
   else line = `我是你的夥伴。今天想一起練習嗎？`;
   const v = p.stage >= 4 && S.variants[p.variant_id];
   const tip = v ? `<div class="greet-tip"><b>今天試試看：</b>${esc(v.try_text)}</div>`
-    : i.next && i.next.left > 0 ? `<div class="hint" style="font-size:16px">再 <b>${i.next.left} 分鐘</b>，我就會長大了。</div>` : '';
+    : i.next && i.next.left > 0 ? `<div class="hint" style="font-size:16px">再做 <b>${i.next.left} 分鐘${esc(famPractice(p.family_id))}</b>，我就會長大了。</div>` : '';
   const say = fam.say[Math.floor(Math.random() * fam.say.length)];
   const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
   o.innerHTML = `<div class="sheet greet fam-${p.family_id}" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
@@ -863,7 +867,7 @@ routes.rules = () => {
 
     <div class="hint" style="color:var(--ink2)">每個巢一次孵一顆蛋。蛋孵出來之後，巢就空出來了，可以馬上再放下一顆。同一個家族可以同時養好幾隻，例如一隻小石子和一隻少年石石，可以幫牠們取不同的名字來分辨。</div>
     <h2>3. 長大</h2>
-    <div class="hint" style="color:var(--ink2)">每次練習的分鐘數，會餵給<b>所有住在家裡的念獸</b>，大家一起長大。所以多做幾種練習、多孵幾隻，不會讓任何一隻長得比較慢。</div>
+    <div class="hint" style="color:var(--ink2)"><b>做哪一種練習，就養哪一個家族。</b>靜坐養石石、呼吸空間養呼呼、身體掃描養光光……（對照表在上面）。同一個家族如果有好幾隻，大家會一起長大。想讓每一隻都長大，就要輪流做不同的練習。</div>
     <div class="card" style="font-size:14px">${rows([['蛋 → 寶寶', '孵蛋 40 分鐘'], ['寶寶 → 少年', '再 80 分鐘'], ['少年 → 成年', '再 160 分鐘'], ['成年 → 最終型態', '再 320 分鐘']])}</div>
     <div class="hint">越後面越需要時間，就像真正的練習。</div>
 
@@ -881,7 +885,7 @@ routes.rules = () => {
     <h2>6. 家、背包、森林</h2>
     <div class="card" style="font-size:16px">${rows([['家裡', '最多 8 隻'], ['背包', '沒有上限'], ['班級森林', '全班共用，沒有上限']])}</div>
     <div class="hint" style="color:var(--ink2)"><b>家裡</b>：會在畫面上走來走去、可以摸、可以抱起來換位置。最多住 8 隻，夥伴一定在家裡。</div>
-    <div class="hint" style="color:var(--ink2)"><b>背包</b>：放不下的念獸收在背包，數量不限。點右上角的背包，可以隨時換誰出來住。不管在家裡還是背包，大家都會一起長大。</div>
+    <div class="hint" style="color:var(--ink2)"><b>背包</b>：放不下的念獸收在背包，數量不限。點右上角的背包，可以隨時換誰出來住。住在家裡或背包都一樣會長大。</div>
     <div class="hint" style="color:var(--ink2)"><b>班級森林</b>：不是自己的，是全班一起的地方。拿到<b>重複的最終款</b>時，可以把多的那一隻放回森林，留一句話給同學。放回去之後就不能拿回來，所以這幾種念獸不能放：</div>
     <div class="card" style="font-size:16px">${rows([['還沒長到最終型態的', '不能放'], ['只有一隻、沒有重複的', '不能放'], ['設成最愛 ♥ 的', '不能放'], ['現在的夥伴', '不能放']])}</div>
     <div class="hint" style="color:var(--ink2)">念獸不能送給同學，每一隻都是你自己練出來的。在「我的念獸」下面可以打開<b>念獸圖鑑</b>，看你遇過的每一款和牠們的故事。</div>
@@ -1089,9 +1093,9 @@ function bagSheet() {
     <div class="hint" style="font-size:16px">家裡住了 ${homeN}／8 隻。點念獸看牠的樣子。</div>
     <div class="baggrid">${all.map(c => { const i = creatureInfo(c); const home = c.shown !== false;
       return `<div class="bagcell ${home ? 'home' : ''}"><button class="bagpic" data-bag="see" data-id="${c.id}" aria-label="看${esc(i.name)}">${creatureImg(c, 84)}</button><b>${c.favorite ? '<span style="color:#d0607a">♥</span> ' : ''}${esc(i.name)}</b>
-        <small>${i.nick ? esc(i.species) + ' · ' : ''}${c.is_partner ? '夥伴' : i.next ? '再 ' + i.next.left + ' 分長大' : '最終型態'}</small>
+        <small>${i.nick ? esc(i.species) + ' · ' : ''}${c.is_partner ? '夥伴' : i.next ? esc(famPractice(c.family_id)) + '再 ' + i.next.left + ' 分' : '最終型態'}</small>
         ${c.is_partner ? '<span class="bagtag">在家裡</span>' : `<button class="bagtoggle" data-bag="${home ? 'out' : 'in'}" data-id="${c.id}">${home ? '收進背包' : '放到家裡'}</button>`}</div>`; }).join('')}</div>
-    <div class="hint">不管在家裡還是背包，所有念獸都會一起長大。</div>
+    <div class="hint">做哪一種練習，就養哪一個家族的念獸。住在家裡或背包都一樣會長大。</div>
     <button class="btn soft block" data-sheet="close">關閉</button></div>`;
   document.body.appendChild(o);
   o.querySelector('[data-sheet=close]').focus({ preventScroll: true }); o.querySelector('.sheet').scrollTop = 0;
@@ -1117,7 +1121,7 @@ function monSheet(id) {
     <div class="mon-big">${creatureImg(c, 200, { bare: true })}</div>
     <div class="namerow" id="namerow"><h3 id="sheet-h">${esc(i.name)}</h3><button class="link" data-m="rename" style="font-size:15px">${i.nick ? '改名字' : '取名字'}</button></div>
     <div class="hint" style="font-size:16px">${i.nick ? esc(i.species) + ' · ' : ''}${esc(i.fam.name_zh)}家族${c.is_partner ? ' · 我的夥伴' : ''}</div>
-    ${i.next ? `<div class="bar" style="height:14px"><i style="width:${i.next.pct}%"></i></div><p>再 <b>${i.next.left} 分鐘</b>就會長大。</p>` : v ? `<p style="font-size:16px;text-align:left">${esc(v.story)}</p><p style="font-size:16px;text-align:left"><b>試試看：</b>${esc(v.try_text)}</p>` : ''}
+    ${i.next ? `<div class="bar" style="height:14px"><i style="width:${i.next.pct}%"></i></div><p>再做 <b>${i.next.left} 分鐘${esc(famPractice(c.family_id))}</b>就會長大。</p>` : v ? `<p style="font-size:16px;text-align:left">${esc(v.story)}</p><p style="font-size:16px;text-align:left"><b>試試看：</b>${esc(v.try_text)}</p>` : ''}
     ${c.favorite ? '<div class="hint" style="font-size:14px">♥ 最愛的念獸不會被放回森林。</div>' : ''}
     <button class="btn block" data-m="breathe">跟${esc(i.name)}一起呼吸（1 分鐘）</button>
     ${c.is_partner ? '' : `<button class="btn soft block" data-m="partner">請牠當我的夥伴</button>`}
@@ -1699,7 +1703,7 @@ const TOUR = [
   { t: '#tbtns', h: '3. 開始練習', b: '按「開始練習」，碼錶會從 0 開始計時。練完按「結束」，再確認實際分鐘、寫一句觀察。' },
   { t: '[data-tour=direct]', h: '練完才想到要記？', b: '沒有用碼錶也沒關係，按這裡直接記錄分鐘數。' },
   { t: '[data-tour=badge]', h: '4. 多做幾種，×1.5', b: '同一天做到第 3 種不同的練習，之後每次的分鐘都 ×1.5。' },
-  { t: '[data-tour=pill]', h: '5. 你的小念獸', b: '點這裡進到大巢，把籃子裡的蛋放進巢。之後做那種練習就會幫蛋保溫，滿 40 分鐘孵化，再一起長大。' },
+  { t: '[data-tour=pill]', h: '5. 你的小念獸', b: '點這裡進到大巢，把籃子裡的蛋放進巢。之後做那種練習就會幫蛋保溫，滿 40 分鐘孵化。之後做同一種練習，牠就會長大。' },
   { t: 'nav.tabs', h: '6. 其他地方', b: '下面可以看課程、自己的紀錄、同學的練習，還有和老師私下說話。' },
   { t: null, h: '準備好了', b: '從一個小小的練習開始就好。三分鐘呼吸空間，也是很好的開始。', last: true }
 ];
