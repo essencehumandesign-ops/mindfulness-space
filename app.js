@@ -200,7 +200,8 @@ async function render() {
   const isTeacher = S.profile.role === 'teacher';
   let r = name;
   if (chatChannel && !['chat', 'tstudent', 'teacher'].includes(r)) { sb.removeChannel(chatChannel); chatChannel = null; }
-  if (!['teacher', 'teacher-key', 'join', 'tstudent'].includes(r) && !S.member) r = isTeacher ? 'teacher' : 'join';
+  if (!['teacher', 'teacher-key', 'join', 'tstudent'].includes(r) && !S.member && !isSolo()) r = isTeacher ? 'teacher' : 'join';
+  if (isSolo() && ['course', 'ws', 'wsview', 'group', 'chat', 'forest'].includes(r)) r = 'today';
   if (r === '' ) r = 'today';
   const fn = routes[r] || routes.today;
   try { const out = await fn(); if (out != null) show(out, !['join', 'teacher', 'teacher-key', 'tstudent', 'done', 'result'].includes(r), r); }
@@ -216,10 +217,13 @@ function show(html, nav = false, active = '') {
   if (nav) refreshBadge();
 }
 function navBar(a) {
-  const t = [['today', '今天', icon.today], ['course', '課程', icon.course], ['log', '紀錄', icon.log], ['group', '大家', icon.group], S.profile && S.profile.role === 'teacher' ? ['teacher', '後台', icon.chat] : ['chat', '老師', icon.chat]];
-  const cur = { companion: 'today', rules: 'today', me: 'today', dex: 'today', forest: 'today', ws: 'log', wsview: 'log' }[a] || a;
+  const t = isSolo() ? [['today', '今天', icon.today], ['companion', '念獸', icon.group], ['log', '紀錄', icon.log], ['me', '我的', icon.course]]
+    : [['today', '今天', icon.today], ['course', '課程', icon.course], ['log', '紀錄', icon.log], ['group', '大家', icon.group], S.profile && S.profile.role === 'teacher' ? ['teacher', '後台', icon.chat] : ['chat', '老師', icon.chat]];
+  const cur = (isSolo() ? { rules: 'companion', dex: 'companion' } : { companion: 'today', rules: 'today', me: 'today', dex: 'today', forest: 'today', ws: 'log', wsview: 'log' })[a] || a;
   return `<nav class="tabs" aria-label="主要選單">${t.map(([k, l, i]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${i}${l}</a>`).join('')}</nav>`;
 }
+
+const isSolo = () => !S.member && S.profile && S.profile.solo && S.profile.role !== 'teacher';
 
 // ---------- login ----------
 let loginMode = 'login', loginMsg = '';
@@ -252,6 +256,13 @@ routes.join = () => `
     <div class="card hint" style="color:var(--ink2)"><b style="color:var(--ink)">誰看得到我的練習？</b><br>上課期間，只有同班同學和老師看得到。<br>結業後，你會加入校友圈，和所有結業學員一起練習。<br>每一筆紀錄，你都可以選擇「只給老師看」。</div>
     <button class="btn block" type="submit">加入班級</button>
     <div class="between"><button class="link" type="button" data-act="logout">登出</button>${S.profile.role === 'teacher' ? '<a class="link" href="#/teacher">老師後台</a>' : '<a class="link" href="#/teacher-key">我是老師</a>'}</div>
+  </form>
+  <form class="form solo-card" data-form="solo">
+    <h2 style="margin:0">沒有上課？也可以一起玩</h2>
+    <div class="hint" style="font-size:16px;color:var(--ink2)">可以自己練習、孵蛋、養念獸、收集圖鑑。八週課程的內容、和同學的交流，只有上課的同學才看得到。之後拿到班級代碼，隨時可以再加入。</div>
+    <label class="lab" for="sname">幫自己取個名字</label>
+    <input class="input" id="sname" name="n" maxlength="12" value="${esc(S.profile.display_name || '')}" required>
+    <button class="btn soft block" type="submit">我沒有上課，自己練習</button>
   </form>`;
 
 // ---------- teacher (batch 1: become teacher + create class) ----------
@@ -377,13 +388,13 @@ routes.done = () => {
     ${D.timedSec == null ? `<label class="lab" for="dtype">練習</label><select class="input" id="dtype" data-bind-d="type">${S.types.map(x => `<option value="${x.id}" ${x.id === D.type ? 'selected' : ''}>${esc(x.name_zh)}</option>`).join('')}</select>` : ''}
     <label class="lab" for="note" style="font-size:17px;margin-top:4px">一句觀察</label>
     <textarea class="input" id="note" data-bind-d="note" maxlength="500" placeholder="例如：伸展到左邊時，發現肩膀一直在用力。">${esc(D.note || '')}</textarea>
-    <div style="font-size:17px;font-weight:700;margin-top:4px">誰可以看到</div>
+    ${isSolo() ? '<div class="hint" style="font-size:16px">這則紀錄只有你自己看得到。</div>' : `<div style="font-size:17px;font-weight:700;margin-top:4px">誰可以看到</div>
     <div class="seg">
       <button type="button" class="chip ${D.vis === 'class' ? 'on' : ''}" aria-pressed="${D.vis === 'class'}" data-act="vis" data-v="class">分享給大家</button>
       <button type="button" class="chip ${D.vis === 'teacher' ? 'on' : ''}" aria-pressed="${D.vis === 'teacher'}" data-act="vis" data-v="teacher">只給老師看</button>
       <button type="button" class="chip ${D.vis === 'private' ? 'on' : ''}" aria-pressed="${D.vis === 'private'}" data-act="vis" data-v="private">只有自己</button>
     </div>
-    <div class="hint" style="font-size:16px">${D.vis === 'class' ? '時間和觀察會出現在「大家」，同學和老師都看得到。' : D.vis === 'teacher' ? '只有老師看得到這則紀錄，同學看不到。' : '只留在你自己的紀錄裡，老師和同學都看不到。念獸一樣會長大。'}</div>
+    <div class="hint" style="font-size:16px">${D.vis === 'class' ? '時間和觀察會出現在「大家」，同學和老師都看得到。' : D.vis === 'teacher' ? '只有老師看得到這則紀錄，同學看不到。' : '只留在你自己的紀錄裡，老師和同學都看不到。念獸一樣會長大。'}</div>`}
     <button class="btn block" type="submit" style="margin-top:6px">儲存紀錄</button>
     <button class="link" type="button" data-act="discard" style="text-align:center">先不記錄</button>
   </form>`;
@@ -516,7 +527,7 @@ routes.companion = async () => {
       return `<button class="nrow ${e ? 'on' : ''}" data-act="nest" data-id="${t.id}"><b>${esc(t.name_zh)}巢</b><span class="hint">孵出${esc(fam.name_zh || '')}</span><span class="nrow-v">${e ? Math.floor(e.progress_min) + '／40' : S.nestOpen && S.nestOpen[t.id] === false ? '長大中' : basket.length ? '可放蛋' : '空'}</span></button>`; }).join('')}</div>
     <div class="hint">籃子裡還有 <b>${basket.length}</b> 顆蛋${basket.some(e => e.golden) ? '（含金蛋）' : ''}。${basket.length ? '' : '完成任務、或每練習 2 天，就會拿到新的蛋。'}</div>
     ${await tasksHTML()}
-    <div class="dexlinks"><a class="dexlink" href="#/dex"><b>念獸圖鑑</b><span>看你遇到過的念獸和牠們的故事</span></a><a class="dexlink forest" href="#/forest"><b>班級森林</b><span>同學放回森林的念獸和留言</span></a></div>
+    <div class="dexlinks"><a class="dexlink" href="#/dex"><b>念獸圖鑑</b><span>看你遇到過的念獸和牠們的故事</span></a>${isSolo() ? '' : '<a class="dexlink forest" href="#/forest"><b>班級森林</b><span>同學放回森林的念獸和留言</span></a>'}</div>
     <div style="height:12px"></div>
   </div>`;
 };
@@ -725,8 +736,10 @@ routes.me = async () => {
       : `<img src="img/egg.png" alt="" style="width:70px"><div class="hint" style="font-size:16px">孵出第一隻念獸後，牠就會成為你的夥伴和大頭貼。</div>`}</div>
     ${S.creatures.length > 1 ? `<button class="btn soft block" data-act="me-partner">換一位夥伴</button>` : ''}
 
-    <h2>邀請同學一起練習</h2>
-    <div class="card invite">
+    ${isSolo() ? `<h2>有班級代碼了嗎？</h2>
+    <div class="card"><div style="font-size:17px;line-height:1.6">報名八週課程後，輸入老師給的代碼就能加入班級。你的念獸和紀錄都會留著。</div><a class="btn block" href="#/join" style="margin-top:8px">輸入班級代碼</a></div>` : ''}
+    <h2 ${isSolo() ? 'hidden' : ''}>邀請同學一起練習</h2>
+    <div class="card invite" ${isSolo() ? 'hidden' : ''}>
       <div style="font-size:17px;line-height:1.6">選一個練習，邀請同學一起做。24 小時內<b>兩個人都做到</b>，就各拿 1 顆蛋。</div>
       <button class="btn block" data-act="tog-new">邀請同學一起練習</button>
     </div>
@@ -1093,7 +1106,7 @@ function bagSheet() {
   });
 }
 function canRelease(c) {
-  return c.stage >= 4 && c.variant_id && !c.favorite && !c.is_partner && S.creatures.filter(x => x.variant_id === c.variant_id && x.stage >= 4).length >= 2;
+  return !isSolo() && c.stage >= 4 && c.variant_id && !c.favorite && !c.is_partner && S.creatures.filter(x => x.variant_id === c.variant_id && x.stage >= 4).length >= 2;
 }
 function monSheet(id) {
   const c = S.creatures.find(x => x.id === id); if (!c) return;
@@ -1850,6 +1863,10 @@ $app.addEventListener('submit', async e => {
       const { error } = await sb.rpc('join_class', { p_code: String(fd.get('code')).trim(), p_nickname: String(fd.get('nick')).trim() });
       if (error) throw error;
       await loadMe(); toast('歡迎！籃子裡有 3 顆蛋等你孵'); go('#/today');
+    } else if (kind === 'solo') {
+      const { error } = await sb.rpc('go_solo', { p_name: String(fd.get('n')) });
+      if (error) throw error;
+      await loadMe(); toast('歡迎！籃子裡有 3 顆蛋等你孵'); go('#/today');
     } else if (kind === 'myname') {
       const { data, error } = await sb.rpc('set_my_name', { p_name: String(fd.get('n')) });
       if (error) throw error;
@@ -1900,7 +1917,7 @@ $app.addEventListener('submit', async e => {
       if (D.type === 'custom' && !(D.custom || '').trim()) throw new Error('先幫自訂練習取個名字');
       const { data, error } = await sb.rpc('complete_practice', {
         p_type: D.type, p_actual: D.min, p_planned: D.planned, p_custom: D.type === 'custom' ? D.custom : null,
-        p_note: D.note || null, p_visibility: D.vis, p_class: S.member ? S.member.class_id : null
+        p_note: D.note || null, p_visibility: isSolo() ? 'private' : D.vis, p_class: S.member ? S.member.class_id : null
       });
       if (error) throw error;
       S.lastType = D.type; D = null; store.set('pending', null);
