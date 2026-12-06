@@ -727,3 +727,15 @@ body[data-fz=xl] #app, body[data-fz=xl] .sheet, body[data-fz=xl] nav.tabs, body[
 .tg-mate.sent{opacity:.6}.tg-mate small{font-size:12px;color:var(--muted)}
 .wishpick{display:flex;flex-direction:column;gap:8px;width:100%}.wishpick .chip{font-size:18px;min-height:52px;border-radius:14px}
 .wishline .link{color:#8a3d56}
+/* 心情分享 */
+.moodnew{display:flex;flex-direction:column;gap:8px}
+.anonchk{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--ink2);white-space:nowrap;flex:none}
+.anonchk input{width:20px;height:20px;accent-color:var(--teal-d)}
+.anonchk.big{font-size:17px;color:var(--ink)}
+.moodpost{display:flex;flex-direction:column;gap:8px}
+.moodwho{display:flex;align-items:center;gap:8px;font-size:16px}
+.av.anon{width:36px;height:36px;font-size:16px;background:#ece8f5;color:#6b5ca5}
+.moodbody{font-size:17px;line-height:1.7;white-space:pre-wrap}
+.moodcs{display:flex;flex-direction:column;gap:4px}
+.moodc{font-size:15px;line-height:1.55;background:var(--bg);border-radius:10px;padding:7px 10px}
+.moodform{display:flex;gap:6px;align-items:center}

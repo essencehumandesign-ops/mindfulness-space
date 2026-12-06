@@ -1719,6 +1719,35 @@ routes.wsview = async () => {
 };
 
 // ---------- everyone ----------
+async function moodView(seg, cid) {
+  const { data, error } = await sb.rpc('mood_feed', { p_class: cid }); if (error) throw error;
+  const posts = Array.isArray(data) ? data : [];
+  const isT = S.profile.role === 'teacher';
+  const who = (x, me) => x.mine ? (x.anonymous ? '你（匿名）' : '你') : x.author ? esc(x.author) + (x.anonymous && isT ? '（對同學匿名）' : '') : '匿名的同學';
+  const cards = posts.map(x => `<div class="card moodpost" id="m-${x.id}">
+      <div class="between"><span class="moodwho ${x.author && !x.anonymous ? '' : 'anon'}">${x.author_id && !x.anonymous ? avatar(x.author_id, x.author, 36) : '<span class="av anon">?</span>'}<b>${who(x)}</b></span><span class="hint" style="white-space:nowrap">${ago(x.created_at)}</span></div>
+      <div class="moodbody">${esc(x.body)}</div>
+      ${x.comments.length ? `<div class="moodcs">${x.comments.map(c => `<div class="moodc"><b>${c.by_poster && x.anonymous && !c.author ? '分享的人' : who(c)}</b> ${esc(c.body)}${c.mine || isT ? ` <button class="link" data-act="mood-del" data-id="${c.id}" style="font-size:13px">刪除</button>` : ''}</div>`).join('')}</div>` : ''}
+      <form class="moodform" data-form="moodc" data-pid="${x.id}"><input class="input" name="body" maxlength="300" placeholder="溫柔地回應…" aria-label="留言" style="min-height:42px;font-size:16px">
+        <label class="anonchk"><input type="checkbox" name="anon" checked>匿名</label><button class="btn" type="submit" style="min-height:42px;padding:0 14px;flex:none;white-space:nowrap">送出</button></form>
+      ${x.mine || isT ? `<button class="link" data-act="mood-del" data-id="${x.id}" style="font-size:14px;align-self:flex-end">刪除這則</button>` : ''}
+    </div>`).join('');
+  return `
+  <div class="band"><h1>心情分享</h1><div class="sub">今天發生了什麼？說給同學聽。</div></div>
+  <div class="sec">
+    ${seg}
+    <form class="card moodnew" data-form="mood">
+      <b style="font-size:18px">寫下今天的一件事</b>
+      <textarea class="input" name="body" maxlength="500" rows="3" placeholder="例如：今天塞車快遲到，但在車上做了三次呼吸，心慢慢靜下來。" style="font-size:17px"></textarea>
+      <label class="anonchk big"><input type="checkbox" name="anon" checked>匿名分享</label>
+      <div class="hint" style="font-size:15px">選匿名，同學看不到是你；為了大家的安全，老師看得到。留言也可以選匿名。</div>
+      <button class="btn block">分享</button>
+      <a class="helpmini" href="#/help">很難受的時候，看這裡 ›</a>
+    </form>
+    ${cards || '<div class="empty">還沒有人分享。說說今天的一件小事吧。</div>'}
+    <div style="height:16px"></div>
+  </div>`;
+}
 async function alumniView(seg) {
   const [f, n] = await Promise.all([sb.rpc('alumni_feed', { p_limit: 40 }), sb.rpc('alumni_count')]);
   if (f.error) throw f.error;
@@ -1750,8 +1779,11 @@ routes.group = async () => {
   if (!S.klass) return go('#/join');
   const cid = S.klass.id;
   const alumniMe = !!(S.klass.ends_on && S.klass.ends_on < todayTW());
-  const seg = alumniMe ? `<div class="segtabs"><a href="#/group" class="${qs().get('v') === 'alumni' ? '' : 'on'}">我的班級</a><a href="#/group?v=alumni" class="${qs().get('v') === 'alumni' ? 'on' : ''}">校友圈</a></div>` : '';
-  if (alumniMe && qs().get('v') === 'alumni') return alumniView(seg);
+  const v = qs().get('v') || '';
+  const tabs = [['', '練習分享'], ['mood', '心情分享']].concat(alumniMe ? [['alumni', '校友圈']] : []);
+  const seg = `<div class="segtabs" style="grid-template-columns:repeat(${tabs.length},1fr)">${tabs.map(([k, l]) => `<a href="#/group${k ? '?v=' + k : ''}" class="${v === k ? 'on' : ''}">${l}</a>`).join('')}</div>`;
+  if (alumniMe && v === 'alumni') return alumniView(seg);
+  if (v === 'mood') return moodView(seg, cid);
   const [sum, feed, ws] = await Promise.all([
     sb.rpc('class_summary', { p_class: cid }),
     sb.from('practice_sessions').select('*').eq('class_id', cid).eq('visibility', 'class').order('created_at', { ascending: false }).limit(40),
@@ -2158,6 +2190,7 @@ $app.addEventListener('click', async e => {
     case 'int-noticed': { const { error } = await sb.from('weekly_intentions').update({ noticed: b.dataset.v }).eq('user_id', S.session.user.id).eq('week_start', b.dataset.w);
       if (error) toast(niceErr(error)); else { toast(b.dataset.v === 'not_really' ? '沒關係，這週再試試看 ♡' : '真好，看見了 ♡'); render(); } break; }
     case 'wish-to': wishSheet(b.dataset.u, b.dataset.name); break;
+    case 'mood-del': { const { error } = await sb.rpc('delete_mood', { p_id: b.dataset.id }); if (error) toast(niceErr(error)); else { toast('刪掉了'); render(); } break; }
     case 'wish-ok': SFX.wish(); store.set('wish.' + S.session.user.id, b.dataset.at); b.closest('.wishline')?.remove(); toast('祝福收下了，也祝福你自己 ♡'); break;
     case 'font': store.set('font', b.dataset.v); applyFont(); render(); break;
     case 'sfx': store.set('sfx', +b.dataset.v); if (+b.dataset.v) SFX.wish(); render(); break;
@@ -2264,6 +2297,14 @@ $app.addEventListener('submit', async e => {
       const { error } = await sb.rpc('go_solo', { p_name: String(fd.get('n')) });
       if (error) throw error;
       await loadMe(); toast('歡迎！籃子裡有 3 顆蛋等你孵'); go('#/today');
+    } else if (kind === 'mood') {
+      const body = String(fd.get('body') || '').trim(); if (!body) throw new Error('寫一點點就好');
+      const { error } = await sb.rpc('add_mood_post', { p_body: body, p_anonymous: !!fd.get('anon') }); if (error) throw error;
+      toast('分享出去了 ♡'); await render();
+    } else if (kind === 'moodc') {
+      const body = String(fd.get('body') || '').trim(); if (!body) return;
+      const { error } = await sb.rpc('add_mood_comment', { p_post: f.dataset.pid, p_body: body, p_anonymous: !!fd.get('anon') }); if (error) throw error;
+      await render(); document.getElementById('m-' + f.dataset.pid)?.scrollIntoView({ block: 'center' });
     } else if (kind === 'intent') {
       const v = String(fd.get('v') || '').trim(); if (!v) throw new Error('寫一句話，或點一個例子');
       const { error } = await sb.from('weekly_intentions').upsert({ user_id: S.session.user.id, week_start: weekStart(todayTW()), intention: v });
