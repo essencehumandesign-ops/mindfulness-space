@@ -749,3 +749,5 @@ body[data-fz=xl] #app, body[data-fz=xl] .sheet, body[data-fz=xl] nav.tabs, body[
 .anonseg input:checked + span{background:var(--teal-d);color:#fff;border-color:var(--teal-d);font-weight:700}
 .anonseg input:focus-visible + span{outline:2px solid var(--teal-d);outline-offset:2px}
 .segtabs.sub{background:#f1ede2;margin-top:-4px}.segtabs.sub a{color:#7a5a1a;padding:8px 0;font-size:15px}
+
+.overnote{background:#fff4dc;border:1.5px solid #e9c46a;border-radius:16px;padding:12px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:4px;font-size:15px;line-height:1.55}.overnote span{color:#6b5a2a;font-size:14px}
