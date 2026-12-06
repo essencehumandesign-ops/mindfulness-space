@@ -44,14 +44,17 @@ const S = {
 
 async function loadContent() {
   if (S.contentLoaded) return;
-  const [t, f, st, v, w] = await Promise.all([
+  const [t, f, st, v, w, at] = await Promise.all([
     sb.from('practice_types').select('*').order('sort'),
     sb.from('families').select('*').order('sort'),
     sb.from('family_stages').select('*'),
     sb.from('creature_variants').select('*').order('sort'),
-    sb.from('course_weeks').select('*').order('week')
+    sb.from('course_weeks').select('*').order('week'),
+    sb.from('attitudes').select('*').order('sort')
   ]);
   for (const r of [t, f, st, v, w]) if (r.error) throw r.error;
+  S.attitudes = at && Array.isArray(at.data) ? at.data : [];
+  S.att = Object.fromEntries(S.attitudes.map(x => [x.id, x]));
   S.types = t.data;
   S.families = Object.fromEntries(f.data.map(x => [x.id, x]));
   S.stages = {}; for (const x of st.data) S.stages[x.family_id + ':' + x.stage] = x;
@@ -223,6 +226,13 @@ function navBar(a) {
   return `<nav class="tabs" aria-label="主要選單">${t.map(([k, l, i]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${i}${l}</a>`).join('')}</nav>`;
 }
 
+const ATT_SAY = {
+  nonjudging: '只是看見，不用打分數。今天的你，剛剛好。', patience: '慢慢來，山也是一點一點長高的。',
+  beginner: '像第一次一樣看，世界又變新了。', trust: '你的身體知道很多事，我相信你。',
+  nonstriving: '不用變成什麼，在這裡就很好。', acceptance: '現在是這樣，也沒關係。我陪你。',
+  lettinggo: '吐一口氣，讓它飄走吧。', gratitude: '謝謝你今天來練習，也謝謝我們都在這裡。',
+  generosity: '你把溫暖分出去了，它也會回到你身上。'
+};
 const famPractice = fid => S.types.filter(t => t.family_id === fid).map(t => t.name_zh).join('或') || '練習';
 const isSolo = () => !S.member && S.profile && S.profile.solo && S.profile.role !== 'teacher';
 
@@ -390,6 +400,9 @@ routes.done = () => {
     ${D.timedSec == null ? `<label class="lab" for="dtype">練習</label><select class="input" id="dtype" data-bind-d="type">${S.types.map(x => `<option value="${x.id}" ${x.id === D.type ? 'selected' : ''}>${esc(x.name_zh)}</option>`).join('')}</select>` : ''}
     <label class="lab" for="note" style="font-size:17px;margin-top:4px">一句觀察</label>
     <textarea class="input" id="note" data-bind-d="note" maxlength="500" placeholder="例如：伸展到左邊時，發現肩膀一直在用力。">${esc(D.note || '')}</textarea>
+    ${(S.attitudes || []).length ? `<div style="font-size:17px;font-weight:700;margin-top:4px">今天我注意到…… <span class="hint" style="font-weight:400">（九大態度，可以不選）</span></div>
+    <div class="chips wrap att-chips">${S.attitudes.map(a => `<button type="button" class="chip ${D.att === a.id ? 'on' : ''}" aria-pressed="${D.att === a.id}" data-act="attpick" data-v="${a.id}">${esc(a.name_zh)}</button>`).join('')}</div>
+    ${D.att && S.att[D.att] ? `<div class="hint" style="font-size:16px">${esc(S.att[D.att].name_zh)}：${esc(S.att[D.att].meaning)}</div>` : ''}` : ''}
     ${isSolo() ? '<div class="hint" style="font-size:16px">這則紀錄只有你自己看得到。</div>' : `<div style="font-size:17px;font-weight:700;margin-top:4px">誰可以看到</div>
     <div class="seg">
       <button type="button" class="chip ${D.vis === 'class' ? 'on' : ''}" aria-pressed="${D.vis === 'class'}" data-act="vis" data-v="class">分享給大家</button>
@@ -458,6 +471,8 @@ routes.result = () => {
       ${!parts.length && !r.hatched ? (() => { const tt = S.types.find(x => x.id === S.lastType) || {}; const fc = S.creatures.find(c => c.stage < 4 && c.location !== 'forest' && c.family_id === tt.family_id);
         if (!fc) return ''; const fi = creatureInfo(fc);
         return `<div class="sandcard">${creatureImg(fc, 56, { full: true, bare: true })}<div style="font-size:15px"><b>${esc(fi.name)}吃飽了 +${Number(r.credited_min)} 分鐘</b>${fi.next ? `<br><span style="font-size:14px">再做 ${fi.next.left} 分鐘${esc(famPractice(fc.family_id))}就會長大</span>` : ''}</div></div>`; })() : ''}
+      ${S.lastAtt && S.att && S.att[S.lastAtt] ? (() => { const tt = S.types.find(x => x.id === S.lastType) || {}; const sp = S.creatures.find(c => c.family_id === tt.family_id) || partner();
+        return `<div class="attcard">${sp ? creatureImg(sp, 64, { full: true, bare: true }) : ''}<div><span class="atttag">${esc(S.att[S.lastAtt].name_zh)}</span><p>「${esc(ATT_SAY[S.lastAtt] || '')}」</p></div></div>`; })() : ''}
       ${S.lastType === 'eating' ? `<div class="sandcard raisin-card">${RAISIN}<div><b>拿到 1 顆葡萄乾</b><br><span style="font-size:15px">到「我的念獸」，可以餵給念獸當點心</span></div></div>` : ''}
       <a class="btn block" href="#/today">回到今天</a>
       <a class="btn soft block" href="#/companion">看我的念獸</a>
@@ -560,9 +575,22 @@ function raisinSheet() {
       : `<p style="font-size:17px">葡萄乾吃完了。</p>`}
     <div class="card" style="font-size:16px;line-height:1.6;text-align:left">每做一次<b>正念飲食</b>，就會拿到 1 顆葡萄乾。<br>就像課堂上的葡萄乾練習：吃東西的時候，好好看、好好聞、好好嚐。</div>
     <div class="hint">葡萄乾是點心，不會讓念獸長大，是陪牠的小時光。</div>
+    ${n && !isSolo() && S.klass ? `<div class="giftbox"><b style="font-size:17px">送一顆給同學 <span class="atttag sm">慷慨</span></b>
+      <div class="hint" style="font-size:16px">把點心分給同學的念獸。對方打開 App 時會看到是你送的。</div>
+      <div class="tg-mates" id="gift-mates"><div class="hint">讀取中……</div></div></div>` : ''}
     <button class="btn soft block" data-sheet="close">關閉</button></div>`;
   document.body.appendChild(o); o.querySelector('[data-sheet=close]').focus();
+  const gm = o.querySelector('#gift-mates');
+  if (gm) (async () => {
+    const { data } = await sb.from('class_members').select('user_id,nickname').eq('class_id', S.klass.id); await loadAvatars(S.klass.id);
+    const mates = (data || []).filter(m => m.user_id !== S.session.user.id && m.user_id !== S.klass.teacher_id);
+    gm.innerHTML = mates.length ? mates.map(m => `<button class="tg-mate" data-gift="${m.user_id}" data-name="${esc(m.nickname || '同學')}">${avatar(m.user_id, m.nickname, 56)}<span>${esc(m.nickname || '同學')}</span></button>`).join('') : '<div class="hint">班上還沒有其他同學。</div>';
+  })();
   o.addEventListener('click', async ev => {
+    const g = ev.target.closest('[data-gift]');
+    if (g) { g.disabled = true; const { data, error } = await sb.rpc('give_raisin', { p_to: g.dataset.gift });
+      if (error) { g.disabled = false; return toast(niceErr(error)); }
+      S.raisins = typeof data === 'number' ? data : Math.max(0, (S.raisins || 1) - 1); o.remove(); toast(`送了一顆葡萄乾給${g.dataset.name} ♡`); render(); return; }
     const t = ev.target.closest('[data-feed]');
     if (t) { t.disabled = true; o.remove(); feedRaisin(t.dataset.feed); return; }
     if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove();
@@ -670,6 +698,11 @@ async function togetherHTML() {
   try {
   await loadTogether(); await loadAvatars(S.klass.id);
   const me = S.session.user.id;
+  const kn = await sb.rpc('kind_news'); const news = Array.isArray(kn.data) ? kn.data : [];
+  const seenKey = 'kind.' + me; const seen = store.get(seenKey, '') || '';
+  const fresh = news.filter(x => x.at > seen);
+  const newsHTML = fresh.length ? `<div class="tog done kindnews">${partner() ? creatureImg(partner(), 52, { full: true, bare: true }) : ''}<div class="tog-b">${fresh.slice(0, 4).map(x => `<b>${esc(x.from_name)}${x.kind === 'raisin' ? '送你的念獸一顆葡萄乾 ♡' : '對你的練習說了「感恩」 ♡'}</b>`).join('')}
+      <span>${fresh.some(x => x.kind === 'raisin') ? '葡萄乾已經放進你的點心裡。' : ''}${fresh.some(x => x.kind === 'thanks') ? '你的練習也溫暖了別人。' : ''}</span><button class="link" data-act="kind-ok" data-at="${esc(fresh[0].at)}" style="align-self:flex-start">知道了</button></div></div>` : '';
   const rows = TOG.map(t => {
     const other = t.from_user === me ? t.to_user : t.from_user; const name = esc(t.other_name || '同學'); const pr = esc(typeName(t.practice_type));
     const pic = avatar(other, t.other_name, 48);
@@ -680,7 +713,7 @@ async function togetherHTML() {
     return `<div class="tog out">${pic}<div class="tog-b"><b>你邀請${name}一起做${pr}</b>${ticks}<span>還有 ${hoursLeft(t.expires_at)} 小時${t.i_did ? '' : ' · 你也要做喔'}</span>
       ${t.i_did ? '' : `<button class="btn soft" data-act="tog-go" data-type="${esc(t.practice_type)}" style="margin-top:6px">現在做${pr}</button>`}</div></div>`;
   }).join('');
-  return `<div class="togbox">${rows}<button class="btn soft block tog-new" data-act="tog-new">邀請同學一起練習</button></div>`;
+  return `<div class="togbox">${newsHTML}${rows}<button class="btn soft block tog-new" data-act="tog-new">邀請同學一起練習</button></div>`;
   } catch (e) { return ''; }
 }
 async function togetherSheet() {
@@ -790,13 +823,19 @@ routes.dex = async () => {
   const fams = Object.values(S.families).sort((a, b) => a.sort - b.sort);
   const allV = Object.values(S.variants);
   const got = Object.keys(DEX.seen).length;
+  const attGot = new Set(Object.keys(DEX.seen).map(k => (S.variants[k] || {}).attitude).filter(Boolean));
+  const claimed = (await sb.rpc('attitude_badge_claimed')).data === true;
+  const attGrid = (S.attitudes || []).length ? `<section class="dexfam attfam" style="--fc:#c9b27a"><div class="dexhead"><h2>九大態度</h2><span class="badge">${attGot.size}／9</span></div>
+    <div class="hint" style="font-size:16px">卡巴金的九種正念態度。每款最終型態都代表其中一種，九種都遇到，就能拿到一顆金蛋。</div>
+    <div class="attgrid">${S.attitudes.map(a => `<button class="attcell ${attGot.has(a.id) ? 'on' : ''}" data-act="att-info" data-id="${a.id}"><b>${esc(a.name_zh)}</b><small>${attGot.has(a.id) ? '已遇到' : '還沒遇到'}</small></button>`).join('')}</div>
+    ${attGot.size >= 9 ? (claimed ? '<div class="ok">九種態度的金蛋已經領過了 ✦</div>' : '<button class="btn block" data-act="att-claim">領取金蛋</button>') : ''}</section>` : '';
   const sections = fams.map(f => {
     const vs = allV.filter(v => v.family_id === f.id).sort((a, b) => a.sort - b.sort);
     const top = DEX.top[f.id] || 0;
     const stages = [1, 2, 3].map(n => { const st = S.stages[f.id + ':' + n]; const on = top >= n;
       return `<div class="dexstage ${on ? '' : 'locked'}">${st && st.image_url ? `<img src="${esc(st.image_url.replace(/^\//, ''))}" alt="${on ? esc(st.name_zh) : '還沒遇到'}">` : '<div class="dexsoon">…</div>'}<small>${on && st ? esc(st.name_zh) : '？？？'}</small></div>`; }).join('<span class="dexarrow" aria-hidden="true">›</span>');
     const finals = vs.length ? vs.map(v => { const n = DEX.seen[v.id] || 0;
-      return `<button class="dexcard r-${v.rarity} ${n ? '' : 'locked'}" data-act="dex-v" data-id="${esc(v.id)}" aria-label="${n ? esc(v.name_zh) : '還沒遇到的' + RARITY_ZH[v.rarity] + '款'}"><span class="dexpic"><img src="${esc(v.image_url.replace(/^\//, ''))}" alt="" loading="lazy"></span><b>${n ? esc(v.name_zh) : '？？？'}</b><span class="dexr">${RARITY_ZH[v.rarity]}${n > 1 ? ' ×' + n : ''}</span></button>`; }).join('')
+      return `<button class="dexcard r-${v.rarity} ${n ? '' : 'locked'}" data-act="dex-v" data-id="${esc(v.id)}" aria-label="${n ? esc(v.name_zh) : '還沒遇到的' + RARITY_ZH[v.rarity] + '款'}"><span class="dexpic"><img src="${esc(v.image_url.replace(/^\//, ''))}" alt="" loading="lazy"></span><b>${n ? esc(v.name_zh) : '？？？'}</b><span class="dexr">${RARITY_ZH[v.rarity]}${n > 1 ? ' ×' + n : ''}</span>${n && v.attitude && S.att && S.att[v.attitude] ? `<span class="atttag sm">${esc(S.att[v.attitude].name_zh)}</span>` : ''}</button>`; }).join('')
       : '<div class="hint" style="grid-column:1/-1">這個家族的念獸還在路上，敬請期待。</div>';
     const fgot = vs.filter(v => DEX.seen[v.id]).length;
     return `<section class="dexfam" style="--fc:${esc(f.color)}"><div class="dexhead"><h2>${esc(f.name_zh)}家族</h2><span class="badge">${fgot}／${vs.length || '—'}</span></div>
@@ -808,6 +847,7 @@ routes.dex = async () => {
   <div class="band"><div class="toprow"><a class="pill" href="#/companion" style="padding:0 14px">‹ 我的念獸</a></div><h1>念獸圖鑑</h1><div class="sub">你已經遇到 <b>${got}</b> 款最終型態，總共 ${allV.length} 款。</div></div>
   <div class="sec">
     ${hint('dex', '長到最終型態的念獸會出現在這裡。點一下可以看牠的故事，和一個今天就能試的小練習。灰色的是還沒遇到的。')}
+    ${attGrid}
     ${sections}
     <div style="height:16px"></div>
   </div>`;
@@ -820,6 +860,7 @@ function dexSheet(id) {
     <div class="mon-big ${n ? '' : 'dex-shadow'}"><img src="${esc(v.image_url.replace(/^\//, ''))}" alt="" style="width:200px;height:200px;object-fit:contain"></div>
     <h3 id="sheet-h">${n ? esc(v.name_zh) : '還沒遇到'}</h3>
     <div><span class="dexr big r-${v.rarity}">${RARITY_ZH[v.rarity]}</span> <span class="hint" style="font-size:16px">${esc(f.name_zh || '')}家族</span></div>
+    ${n && v.attitude && S.att && S.att[v.attitude] ? `<div><span class="atttag">${esc(S.att[v.attitude].name_zh)}</span></div>` : ''}
     ${n ? `<p style="font-size:17px"><b>${esc(v.concept)}</b></p><p style="font-size:17px;text-align:left">${esc(v.story)}</p><p style="font-size:17px;text-align:left"><b>試試看：</b>${esc(v.try_text)}</p><div class="hint" style="font-size:15px">你有 ${n} 隻</div>`
         : `<p style="font-size:17px">繼續做${esc(f.name_zh || '')}家族的練習，把${esc(f.name_zh || '')}養到最終型態，就有機會遇到牠。</p>`}
     <button class="btn soft block" data-sheet="close">知道了</button></div>`;
@@ -889,6 +930,9 @@ routes.rules = () => {
     <div class="hint" style="color:var(--ink2)"><b>班級森林</b>：不是自己的，是全班一起的地方。拿到<b>重複的最終款</b>時，可以把多的那一隻放回森林，留一句話給同學。放回去之後就不能拿回來，所以這幾種念獸不能放：</div>
     <div class="card" style="font-size:16px">${rows([['還沒長到最終型態的', '不能放'], ['只有一隻、沒有重複的', '不能放'], ['設成最愛 ♥ 的', '不能放'], ['現在的夥伴', '不能放']])}</div>
     <div class="hint" style="color:var(--ink2)">念獸不能送給同學，每一隻都是你自己練出來的。在「我的念獸」下面可以打開<b>念獸圖鑑</b>，看你遇過的每一款和牠們的故事。</div>
+    <h2>7. 九大態度</h2>
+    <div class="hint" style="color:var(--ink2)">卡巴金說正念有九種態度：${(S.attitudes || []).map(x => esc(x.name_zh)).join('、')}。</div>
+    <div class="card" style="font-size:16px">${rows([['練習完選「今天我注意到……」', '紀錄頁會畫出你的態度地圖'], ['每款最終型態代表一種態度', '九種都遇到，送 1 顆金蛋'], ['送葡萄乾給同學', '練習慷慨'], ['對同學的練習按「感恩」', '練習感恩，對方會收到']])}</div>
 
     <h2>7. 葡萄乾點心</h2>
     <div class="hint" style="color:var(--ink2)">一開始送你 1 顆葡萄乾，之後每做一次<b>正念飲食</b>就多 1 顆。在「我的念獸」點「葡萄乾」，選一隻念獸餵牠，牠會像課堂上的葡萄乾練習一樣，慢慢看、慢慢聞、慢慢吃。葡萄乾是點心，不會讓念獸長大。</div>
@@ -1361,8 +1405,14 @@ routes.log = async () => {
   const mins = wkS.reduce((a, x) => a + x.actual_min, 0);
   const days = new Set(wkS.map(x => x.practiced_on));
   const dots = [...'一二三四五六日'].map((l, i) => { const d = addDays(ws0, i); const on = days.has(d); return `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:#f4f8f7"><span style="width:26px;height:26px;border-radius:50%;${on ? 'background:#ecebc9' : 'border:2px solid rgba(255,255,255,.45)'};${d === t ? 'outline:2px solid #fff;outline-offset:2px' : ''}"></span>${l}</div>`; }).join('');
+  const mon = t.slice(0, 7); const attN = {};
+  for (const x of s.data) if (x.attitude && x.practiced_on.slice(0, 7) === mon) attN[x.attitude] = (attN[x.attitude] || 0) + 1;
+  const attMax = Math.max(1, ...Object.values(attN));
+  const attBox = (S.attitudes || []).length ? `<div class="card attmonth"><div class="between"><b style="font-size:18px">這個月練到的態度</b><span class="hint">${Object.values(attN).reduce((a, b) => a + b, 0)} 次</span></div>
+    ${Object.keys(attN).length ? `<div class="attbars">${S.attitudes.map(a => `<div class="attbar ${attN[a.id] ? '' : 'zero'}"><span>${esc(a.name_zh)}</span><i><b style="width:${(attN[a.id] || 0) / attMax * 100}%"></b></i><em>${attN[a.id] || ''}</em></div>`).join('')}</div>`
+      : '<div class="hint" style="font-size:16px">練習完選「今天我注意到……」，這裡就會慢慢長出你的態度地圖。</div>'}</div>` : '';
   const items = [];
-  if (f === 'all' || f === 'p') for (const x of s.data) items.push({ d: x.practiced_on, at: x.created_at, html: `<div class="card"><div class="between"><b>${esc(x.custom_name || typeName(x.practice_type))}</b><span class="hint">${x.actual_min} 分鐘${Number(x.credited_min) > x.actual_min ? ' ×1.5' : ''}</span></div>${x.note ? `<div style="font-size:15px;line-height:1.6;margin-top:4px">${esc(x.note)}</div>` : ''}<div class="hint" style="margin-top:4px">${({ class: '分享給同學', teacher: '只給老師看', private: '只有自己' }[x.visibility] || '')}</div></div>` });
+  if (f === 'all' || f === 'p') for (const x of s.data) items.push({ d: x.practiced_on, at: x.created_at, html: `<div class="card"><div class="between"><b>${esc(x.custom_name || typeName(x.practice_type))}</b><span class="hint">${x.actual_min} 分鐘${Number(x.credited_min) > x.actual_min ? ' ×1.5' : ''}</span></div>${x.note ? `<div style="font-size:15px;line-height:1.6;margin-top:4px">${esc(x.note)}</div>` : ''}<div class="hint" style="margin-top:4px">${x.attitude && S.att && S.att[x.attitude] ? `<span class="atttag sm">${esc(S.att[x.attitude].name_zh)}</span> ` : ''}${({ class: '分享給同學', teacher: '只給老師看', private: '只有自己' }[x.visibility] || '')}</div></div>` });
   for (const x of w.data) {
     const isR = x.kind === 'reflection';
     if (f === 'all' || (f === 'w' && !isR) || (f === 'r' && isR)) {
@@ -1382,7 +1432,8 @@ routes.log = async () => {
     <div class="sub" style="font-size:13px">練習 ${days.size}／7 天 · 沒練習的那天也沒關係，回來就好</div>
   </div>
   <div class="sec">
-    ${hint('log', '這裡是你自己的練習、學習單和反思。只有你和老師看得到全部；選「分享給同學」的才會出現在「大家」。')}
+    ${hint('log', '這裡是你自己的練習、學習單和反思。選「分享給大家」的才會出現在「大家」，選「只有自己」的老師也看不到。')}
+    ${attBox}
     <div class="chips">${fil}</div>
     ${f === 'w' || f === 'r' || f === 'all' ? `<div class="row" style="gap:8px;flex-wrap:wrap">${['pleasant', 'unpleasant', 'communication', 'nourishing', 'plan'].map(k => `<a class="chip sm" href="#/ws?kind=${k}" style="text-decoration:none;display:flex;align-items:center">＋ ${WS[k].title}</a>`).join('')}</div>` : ''}
     ${list || '<div class="empty">還沒有紀錄。</div>'}
@@ -1770,8 +1821,12 @@ $app.addEventListener('click', async e => {
     case 'bag': bagSheet(); break;
     case 'raisin': if (Date.now() - (window.__raisinDragged || 0) < 400) break; raisinSheet(); break;
     case 'dex-v': dexSheet(b.dataset.id); break;
+    case 'att-info': { const a = S.att[b.dataset.id]; const vs = Object.values(S.variants).filter(v => v.attitude === a.id && DEX && DEX.seen[v.id]);
+      toast(`${a.name_zh}：${a.meaning}${vs.length ? '。你遇過：' + vs.map(v => v.name_zh).join('、') : ''}`); break; }
+    case 'att-claim': { const { error } = await sb.rpc('claim_attitude_badge'); if (error) toast(niceErr(error)); else { toast('拿到一顆金蛋 ✦ 已放進籃子'); await loadGame(); render(); } break; }
     case 'me-partner': partnerSheet(); break;
     case 'tog-new': togetherSheet(); break;
+    case 'kind-ok': store.set('kind.' + S.session.user.id, b.dataset.at); b.closest('.kindnews')?.remove(); break;
     case 'tog-no': { const { error } = await sb.rpc('decline_together', { p_invite: b.dataset.id }); if (error) toast(niceErr(error)); else { toast('沒關係，下次再一起'); render(); } break; }
     case 'tog-go': { if (T.run !== 'idle') { toast('先把現在的練習做完喔'); break; } const t = S.types.find(x => x.id === b.dataset.type); if (t) { T.type = t.id; T.min = t.suggested_min; T.off = false; saveT(); }
       if (!location.hash.startsWith('#/today')) go('#/today'); else { await render(); } setTimeout(() => document.querySelector('[data-tour=chips]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300); break; }
@@ -1831,6 +1886,7 @@ $app.addEventListener('click', async e => {
     case 'dminus': D.min = Math.max(1, D.min - 1); store.set('pending', D); document.getElementById('dmin').textContent = D.min; break;
     case 'dplus': D.min = Math.min(600, D.min + 1); store.set('pending', D); document.getElementById('dmin').textContent = D.min; break;
     case 'vis': D.vis = b.dataset.v; store.set('pending', D); rerender(); break;
+    case 'attpick': D.att = D.att === b.dataset.v ? null : b.dataset.v; store.set('pending', D); rerender(); break;
     case 'discard': if (confirm('這次練習先不記錄？')) { D = null; store.set('pending', null); go('#/today'); } break;
     case 'partner': {
       const c = S.creatures.find(x => x.id === b.dataset.id); if (!c || c.is_partner) break;
@@ -1924,6 +1980,8 @@ $app.addEventListener('submit', async e => {
         p_note: D.note || null, p_visibility: isSolo() ? 'private' : D.vis, p_class: S.member ? S.member.class_id : null
       });
       if (error) throw error;
+      if (D.att && data && data.session_id) await sb.rpc('set_session_attitude', { p_session: data.session_id, p_attitude: D.att });
+      S.lastAtt = D.att || null;
       S.lastType = D.type; D = null; store.set('pending', null);
       S.lastResult = data; await loadGame(); go('#/result');
     }
