@@ -153,6 +153,43 @@ let audio = null, wake = null, tick = null;
 function unlockAudio() {
   try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch {}
 }
+// ---------- 正念音效（程式合成，輕柔、五聲音階、慢慢消失） ----------
+const SFX = (() => {
+  const on = () => store.get('sfx', 1) !== 0;
+  const ctx = () => { unlockAudio(); return audio; };
+  // 一個像頌缽／風鈴的音：主音加幾個不和諧泛音，慢慢淡出
+  const tone = (f, t, dur, g, partials = [[1, 1], [2.76, .25], [5.4, .08]]) => {
+    const a = audio; partials.forEach(([m, w]) => { const o = a.createOscillator(), v = a.createGain();
+      o.type = 'sine'; o.frequency.value = f * m; v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(g * w, t + .015);
+      v.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(v).connect(a.destination); o.start(t); o.stop(t + dur + .05); });
+  };
+  // 很輕的氣音（像吹氣、摸毛）
+  const breath = (t, dur, g, freq = 900, q = .7) => { const a = audio; const n = Math.floor(a.sampleRate * dur); const buf = a.createBuffer(1, n, a.sampleRate); const d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / n);
+    const src = a.createBufferSource(), fl = a.createBiquadFilter(), v = a.createGain(); src.buffer = buf; fl.type = 'bandpass'; fl.frequency.value = freq; fl.Q.value = q; v.gain.value = g;
+    src.connect(fl).connect(v).connect(a.destination); src.start(t); };
+  // 小木頭聲（輕敲）
+  const wood = (t, f = 520, g = .12) => { const a = audio; const o = a.createOscillator(), v = a.createGain(); o.type = 'triangle';
+    o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * .6, t + .08); v.gain.setValueAtTime(g, t); v.gain.exponentialRampToValueAtTime(.0001, t + .12);
+    o.connect(v).connect(a.destination); o.start(t); o.stop(t + .15); };
+  const PENTA = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5];
+  const play = fn => { if (!on()) return; try { const a = ctx(); if (!a) return; fn(a.currentTime + .02); } catch {} };
+  return {
+    tap: () => play(t => tone(1318.5, t, .9, .05, [[1, 1], [2, .15]])),                                  // 水滴般的輕點
+    crack: () => play(t => { wood(t, 640, .1); wood(t + .09, 560, .07); }),                                // 蛋殼輕響
+    hatch: () => play(t => { breath(t, .6, .05, 1200); [0, 2, 4, 3, 5].forEach((k, j) => tone(PENTA[k], t + .25 + j * .16, 2.6, .07)); }),  // 一串風鈴
+    grow: () => play(t => [783.99, 987.77, 1174.66].forEach((f, j) => tone(f, t + j * .22, 2.2, .07))),  // 往上三個音
+    final: () => play(t => { tone(196, t, 6, .16); tone(392, t + .02, 5, .05); [4, 5, 6, 7].forEach((k, j) => tone(PENTA[k], t + .6 + j * .2, 3, .045)); }),  // 頌缽加光點
+    purr: () => play(t => breath(t, .9, .16, 420, .9)),                                                   // 軟軟的摸摸
+    tickle: () => play(t => { [7, 6, 5].forEach((k, j) => tone(PENTA[k], t + j * .07, .5, .035, [[1, 1]])); }),
+    pick: () => play(t => tone(659.25, t, .6, .05, [[1, 1], [2, .2]])),
+    land: () => play(t => { wood(t, 300, .08); breath(t, .3, .025, 300); }),
+    munch: () => play(t => { [0, .22, .44].forEach(d => wood(t + d, 380 + Math.random() * 60, .05)); }),
+    yum: () => play(t => [5, 7].forEach((k, j) => tone(PENTA[k], t + j * .15, 1.6, .06))),
+    wish: () => play(t => { tone(659.25, t, 3.2, .08); tone(987.77, t + .35, 3, .05); }),                // 一聲溫暖的鈴
+    egg: () => play(t => { wood(t, 420, .09); tone(523.25, t + .05, 1.4, .04); })                         // 放蛋入巢
+  };
+})();
 function bell() {
   if (!audio) return;
   const t0 = audio.currentTime;
@@ -502,7 +539,7 @@ function resultFx() {
   const h = document.getElementById('hatch');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const reveal = () => {
-    h.classList.add('open');
+    h.classList.add('open'); SFX.hatch();
     if (navigator.vibrate) navigator.vibrate([30, 40, 80]);
     setTimeout(() => { document.getElementById('after')?.classList.remove('wait'); grows(); }, 1400);
   };
@@ -513,7 +550,7 @@ function resultFx() {
       if (g.classList.contains('charge')) return;
       g.classList.add('charge');
       if (navigator.vibrate) navigator.vibrate([20, 60, 20, 60, 20]);
-      setTimeout(() => { g.classList.add('pop'); if (navigator.vibrate) navigator.vibrate(g.classList.contains('final') ? [60, 50, 120] : 60); }, reduce ? 0 : 1500);
+      setTimeout(() => { g.classList.add('pop'); g.classList.contains('final') ? SFX.final() : SFX.grow(); if (navigator.vibrate) navigator.vibrate(g.classList.contains('final') ? [60, 50, 120] : 60); }, reduce ? 0 : 1500);
     };
     g.querySelector('.grow-old').addEventListener('click', go);
   });
@@ -528,6 +565,7 @@ function resultFx() {
       egg.classList.remove('shake'); void egg.offsetWidth; egg.classList.add('shake');
       egg.style.setProperty('--amp', (4 + taps * 4) + 'deg');
       if (navigator.vibrate) navigator.vibrate(25 * taps);
+      SFX.crack();
       if (taps === 1) hintEl.textContent = '再點兩下…';
       if (taps === 2) { document.getElementById('hatch-egg-img').src = 'img/egg-crack.png'; hintEl.textContent = '裂開了！再一下…'; h.classList.add('cracked'); }
       if (taps >= 3) setTimeout(reveal, 350);
@@ -653,8 +691,8 @@ async function feedRaisin(id) {
   const gap = reduce ? 1200 : 1300;
   steps.forEach((txt, k) => setTimeout(() => {
     bubble(el, txt, k === steps.length - 1 ? 'eat big' : 'eat');
-    if (k === 3) { el.classList.add('munch'); r.remove(); }
-    if (k === steps.length - 1) { el.classList.remove('munch'); sparkle(el, 5, '♡'); if (el.dataset.var) emitVfx(el, 4); if (navigator.vibrate) navigator.vibrate([20, 60, 20]); }
+    if (k === 3) { el.classList.add('munch'); r.remove(); SFX.munch(); }
+    if (k === steps.length - 1) { el.classList.remove('munch'); SFX.yum(); sparkle(el, 5, '♡'); if (el.dataset.var) emitVfx(el, 4); if (navigator.vibrate) navigator.vibrate([20, 60, 20]); }
   }, k * gap));
   setTimeout(() => { el.classList.remove('eating'); delete el.dataset.busy; done(); }, steps.length * gap + 600);
 }
@@ -893,6 +931,9 @@ routes.me = async () => {
     <h2>字體大小</h2>
     <div class="seg fzseg">${FONT_SIZES.map(([k, l]) => `<button type="button" class="chip ${(store.get('font', 'n')) === k ? 'on' : ''}" aria-pressed="${store.get('font', 'n') === k}" data-act="font" data-v="${k}" style="font-size:${k === 'n' ? 16 : k === 'l' ? 18 : 20}px">${l}</button>`).join('')}</div>
     <div class="hint" style="font-size:16px">整個 App 的字和按鈕會一起放大，只影響這支手機或這台電腦。</div>
+    <h2>音效</h2>
+    <div class="seg fzseg" style="grid-template-columns:1fr 1fr">${[[1, '開'], [0, '關']].map(([v, l]) => `<button type="button" class="chip ${store.get('sfx', 1) === v ? 'on' : ''}" aria-pressed="${store.get('sfx', 1) === v}" data-act="sfx" data-v="${v}">${l}</button>`).join('')}</div>
+    <div class="hint" style="font-size:16px">孵蛋、長大、摸念獸、送祝福時的輕柔聲音。練習計時的鐘聲在「今天」頁另外設定。</div>
     <a class="helplink" href="#/help"><b>需要支持的時候</b><span>心理支持專線、練習時情緒太強烈怎麼辦</span></a>
     <h2>其他</h2>
     <a class="btn soft block" href="#/rules">怎麼養念獸（規則）</a>
@@ -1109,7 +1150,7 @@ function nestSheet(typeId) {
   o.querySelector('[data-sheet=close]').focus();
   o.addEventListener('click', async ev => {
     const pb = ev.target.closest('[data-act=place-egg]');
-    if (pb) { pb.disabled = true; const { error } = await sb.rpc('place_egg', { p_type: pb.dataset.id }); if (error) { toast(niceErr(error)); pb.disabled = false; return; } o.remove(); toast('蛋放好了，做' + t.name_zh + '就會幫牠保溫'); render(); return; }
+    if (pb) { pb.disabled = true; const { error } = await sb.rpc('place_egg', { p_type: pb.dataset.id }); if (error) { toast(niceErr(error)); pb.disabled = false; return; } o.remove(); SFX.egg(); toast('蛋放好了，做' + t.name_zh + '就會幫牠保溫'); render(); return; }
     if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('sheet')?.remove(); });
@@ -1219,7 +1260,7 @@ function emitVfx(el, n = 3) {
 }
 function monTap(el) {
   if (el.classList.contains('happy')) { monSheet(el.dataset.id); return; }
-  el.classList.add('happy');
+  el.classList.add('happy'); SFX.tap();
   const pool = famOf(el.dataset.fam).say.concat(SAYS.slice(0, 2));
   const say = document.createElement('span'); say.className = 'say'; say.textContent = pool[Math.floor(Math.random() * pool.length)];
   if (el.dataset.var) emitVfx(el, 4);
@@ -1353,7 +1394,7 @@ document.addEventListener('pointerdown', e => {
   el.dataset.busy = '1'; el.classList.remove('walk');
   const cs = getComputedStyle(el); el.style.transition = 'none'; el.style.left = cs.left; el.style.top = cs.top; el.style.height = cs.height;
   const hold = setTimeout(() => {
-    if (st.mode || st.dist > 10) return; st.mode = 'hold'; el.classList.add('held'); el.style.zIndex = 5000;
+    if (st.mode || st.dist > 10) return; st.mode = 'hold'; el.classList.add('held'); SFX.pick(); el.style.zIndex = 5000;
     bubble(el, '哇！'); if (navigator.vibrate) navigator.vibrate(20);
   }, 450);
   const move = ev => {
@@ -1366,8 +1407,8 @@ document.addEventListener('pointerdown', e => {
     if (!st.mode && st.dist > 10) { st.mode = 'pet'; clearTimeout(hold); }
     if (st.mode === 'pet') {
       const speed = Math.hypot(dx, dy) / dt;
-      if (speed > 1.1) { if (!el.classList.contains('tickle')) { el.classList.remove('purr'); el.classList.add('tickle'); bubble(el, famOf(el.dataset.fam).tickle); } }
-      else if (!el.classList.contains('purr')) { el.classList.remove('tickle'); el.classList.add('purr'); bubble(el, famOf(el.dataset.fam).purr); }
+      if (speed > 1.1) { if (!el.classList.contains('tickle')) { el.classList.remove('purr'); el.classList.add('tickle'); SFX.tickle(); bubble(el, famOf(el.dataset.fam).tickle); } }
+      else if (!el.classList.contains('purr')) { el.classList.remove('tickle'); el.classList.add('purr'); SFX.purr(); bubble(el, famOf(el.dataset.fam).purr); }
       if (Math.random() < .08) sparkle(el, 1, el.classList.contains('purr') ? '✦' : '!');
     }
   };
@@ -1375,7 +1416,7 @@ document.addEventListener('pointerdown', e => {
     clearTimeout(hold); document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
     if (st.mode === 'hold') {
       let [sx, sy] = sceneXY(scene, ev); sy = Math.min(1240, Math.max(290, sy + 60)); sx = Math.min(1060, Math.max(60, sx));
-      el.classList.remove('held'); el.classList.add('land');
+      el.classList.remove('held'); el.classList.add('land'); SFX.land();
       el.style.left = cq(sx); el.style.top = cq(sy); el.style.height = cq(300 * depth(sy) * +el.dataset.k); el.style.zIndex = Math.round(sy);
       el.dataset.x = sx; el.dataset.y = sy; el.dataset.stay = Date.now() + 25000;
       setTimeout(() => { el.classList.remove('land'); bubble(el, '這裡不錯！'); }, 450);
@@ -2052,13 +2093,14 @@ $app.addEventListener('click', async e => {
     case 'int-later': b.closest('.intent')?.remove(); break;
     case 'int-noticed': { const { error } = await sb.from('weekly_intentions').update({ noticed: b.dataset.v }).eq('user_id', S.session.user.id).eq('week_start', b.dataset.w);
       if (error) toast(niceErr(error)); else { toast(b.dataset.v === 'not_really' ? '沒關係，這週再試試看 ♡' : '真好，看見了 ♡'); render(); } break; }
-    case 'wish': { const { error } = await sb.rpc('send_wish', { p_wish: b.dataset.v }); if (error) toast(niceErr(error)); else { toast('祝福送出去了 ♡'); render(); } break; }
+    case 'wish': { const { error } = await sb.rpc('send_wish', { p_wish: b.dataset.v }); if (error) toast(niceErr(error)); else { SFX.wish(); toast('祝福送出去了 ♡'); render(); } break; }
     case 'font': store.set('font', b.dataset.v); applyFont(); render(); break;
-    case 'kind-ok': store.set('kind.' + S.session.user.id, b.dataset.at); b.closest('.kindnews')?.remove(); break;
+    case 'sfx': store.set('sfx', +b.dataset.v); if (+b.dataset.v) SFX.wish(); render(); break;
+    case 'kind-ok': SFX.wish(); store.set('kind.' + S.session.user.id, b.dataset.at); b.closest('.kindnews')?.remove(); break;
     case 'tog-no': { const { error } = await sb.rpc('decline_together', { p_invite: b.dataset.id }); if (error) toast(niceErr(error)); else { toast('沒關係，下次再一起'); render(); } break; }
     case 'tog-go': { if (T.run !== 'idle') { toast('先把現在的練習做完喔'); break; } const t = S.types.find(x => x.id === b.dataset.type); if (t) { T.type = t.id; T.min = t.suggested_min; T.off = false; saveT(); }
       if (!location.hash.startsWith('#/today')) go('#/today'); else { await render(); } setTimeout(() => document.querySelector('[data-tour=chips]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300); break; }
-    case 'place-egg-r': { b.disabled = true; const { error } = await sb.rpc('place_egg', { p_type: b.dataset.id }); if (error) { toast(niceErr(error)); b.disabled = false; break; } b.closest('.sandcard').innerHTML = '<div style="font-size:16px"><b>蛋放好了！</b>下次做' + esc(typeName(b.dataset.id)) + '就會幫牠保溫。</div>'; break; }
+    case 'place-egg-r': { b.disabled = true; const { error } = await sb.rpc('place_egg', { p_type: b.dataset.id }); if (error) { toast(niceErr(error)); b.disabled = false; break; } SFX.egg(); b.closest('.sandcard').innerHTML = '<div style="font-size:16px"><b>蛋放好了！</b>下次做' + esc(typeName(b.dataset.id)) + '就會幫牠保溫。</div>'; break; }
     case 'hint-x': store.set('hint.' + b.dataset.k, 1); b.closest('.hintcard').remove(); break;
     case 'back': history.length > 1 ? history.back() : go('#/log'); break;
     case 'react': {
