@@ -702,3 +702,28 @@ body[data-fz=xl] #app, body[data-fz=xl] .sheet, body[data-fz=xl] nav.tabs, body[
 .helplist a{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink)}
 .helplist a:last-child{border-bottom:0}
 .helplist a b{font-size:30px;color:var(--teal-d);min-width:84px}.helplist a span{font-size:18px;line-height:1.4}.helplist small{font-size:14px;color:var(--muted)}
+/* 今天頁整理 */
+.intentline{display:flex;align-items:center;gap:6px;width:100%;text-align:left;border:0;border-radius:14px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-size:16px;padding:10px 14px;cursor:pointer;margin-top:4px}
+.intentline b{font-weight:700}.intentline em{font-style:normal;margin-left:auto;opacity:.85;white-space:nowrap}
+.intentline.ask{background:rgba(255,255,255,.2)}
+.spacepill{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px;width:100%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#eef5f3;border-radius:999px;font:inherit;font-size:15px;padding:10px 14px;margin-top:6px;cursor:pointer}
+.spacepill b{color:#fff}
+.remindbox{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.remindbox summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none;font-size:16px}
+.remindbox summary::-webkit-details-marker{display:none}
+.remindbox summary em{font-style:normal;color:var(--teal-dd);font-weight:700}
+.remindbox[open] summary em{opacity:.5}
+/* 呼吸空間動畫 */
+.sp-cue{font-size:22px;color:#ecebc9;min-height:32px;letter-spacing:.1em}
+.b-stage.aware .b-mon{animation:spsway 6s ease-in-out infinite}
+@keyframes spsway{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-6px) rotate(2deg)}}
+.sp-thought{position:absolute;bottom:20%;border-radius:50%;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);animation:spfloat 7s ease-out forwards;pointer-events:none}
+@keyframes spfloat{0%{opacity:0;transform:translate(0,0) scale(.6)}15%{opacity:1}100%{opacity:0;transform:translate(var(--dx),-220px) scale(1.1)}}
+.b-stage.expand .b-mon{animation:spglow 5s ease-in-out infinite}
+@keyframes spglow{0%,100%{transform:scale(1);filter:drop-shadow(0 0 0 rgba(236,235,201,0))}50%{transform:scale(1.04);filter:drop-shadow(0 0 18px rgba(236,235,201,.7))}}
+.sp-ripple{position:absolute;left:50%;top:50%;width:160px;height:160px;margin:-80px 0 0 -80px;border-radius:50%;border:2px solid rgba(236,235,201,.6);animation:spripple 6s ease-out forwards;pointer-events:none}
+@keyframes spripple{0%{opacity:.8;transform:scale(.7)}100%{opacity:0;transform:scale(2.6)}}
+@media (prefers-reduced-motion:reduce){.b-stage.aware .b-mon,.b-stage.expand .b-mon{animation:none}}
+.tg-mate.sent{opacity:.6}.tg-mate small{font-size:12px;color:var(--muted)}
+.wishpick{display:flex;flex-direction:column;gap:8px;width:100%}.wishpick .chip{font-size:18px;min-height:52px;border-radius:14px}
+.wishline .link{color:#8a3d56}

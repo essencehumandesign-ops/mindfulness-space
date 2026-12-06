@@ -187,7 +187,16 @@ const SFX = (() => {
     munch: () => play(t => { [0, .22, .44].forEach(d => wood(t + d, 380 + Math.random() * 60, .05)); }),
     yum: () => play(t => [5, 7].forEach((k, j) => tone(PENTA[k], t + j * .15, 1.6, .06))),
     wish: () => play(t => { tone(659.25, t, 3.2, .08); tone(987.77, t + .35, 3, .05); }),                // 一聲溫暖的鈴
-    egg: () => play(t => { wood(t, 420, .09); tone(523.25, t + .05, 1.4, .04); })                         // 放蛋入巢
+    egg: () => play(t => { wood(t, 420, .09); tone(523.25, t + .05, 1.4, .04); }),
+    inhale: () => play(t => { const a = audio; const n = Math.floor(a.sampleRate * 4); const buf = a.createBuffer(1, n, a.sampleRate); const d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(Math.sin(Math.PI * i / n * .5), 2);
+      const src = a.createBufferSource(), fl = a.createBiquadFilter(), v = a.createGain(); src.buffer = buf; fl.type = 'lowpass'; fl.frequency.setValueAtTime(400, t); fl.frequency.linearRampToValueAtTime(1100, t + 3.8); v.gain.value = .05;
+      src.connect(fl).connect(v).connect(a.destination); src.start(t); }),
+    exhale: () => play(t => { const a = audio; const n = Math.floor(a.sampleRate * 6); const buf = a.createBuffer(1, n, a.sampleRate); const d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(Math.cos(Math.PI * i / n * .5), 2);
+      const src = a.createBufferSource(), fl = a.createBiquadFilter(), v = a.createGain(); src.buffer = buf; fl.type = 'lowpass'; fl.frequency.setValueAtTime(1000, t); fl.frequency.linearRampToValueAtTime(300, t + 5.8); v.gain.value = .05;
+      src.connect(fl).connect(v).connect(a.destination); src.start(t); }),
+    space: () => play(t => { tone(261.63, t, 7, .14); tone(392, t + .01, 6, .05); })                      // 開始與結束的頌缽                         // 放蛋入巢
   };
 })();
 function bell() {
@@ -337,27 +346,29 @@ routes.today = async () => {
   const p = partner();
   const pill = p ? `<a class="pill" href="#/companion" aria-label="我的小念獸 ${esc(creatureInfo(p).name)}">${creatureImg(p, 36, { full: true, bare: true })}${esc(creatureInfo(p).name)}</a>`
     : `<a class="pill" href="#/companion"><img src="img/egg.png" alt="">我的蛋</a>`;
+  const intentLine = await intentionLine();
+  const social = S.klass ? await togetherHTML() : '';
   const kinds = new Set(S.todaySessions.map(s => s.practice_type)).size;
   const badge = kinds >= 3 ? '今天已做 ' + kinds + ' 種 · 每次 ×1.5' : kinds === 2 ? '已做 2 種，再 1 種 ×1.5' : '做 3 種不同練習 ×1.5';
   return `
   <div class="band">
     <div class="toprow"><img class="logo" src="img/logo.png" alt="mindfulness space 正念空間"><span data-tour="pill">${pill}</span></div>
     <a class="mehead" href="#/me" aria-label="我的頁面">${avatar(S.session.user.id, nick, 56)}<span><h1>${hi}${nick ? '，' + esc(nick) : ''}</h1><small>我的頁面 ›</small></span></a>
+    ${intentLine}
     <div class="orbrow">
       <div class="orbwrap"><div class="orb" id="orb"><div class="clock" id="clock">00:00</div><div class="what" id="what"></div><div class="state" id="state"></div></div>${partner() ? `<div class="buddy" id="buddy" aria-hidden="true">${creatureImg(partner(), 64, { full: true, bare: true })}<span class="buddy-say" id="buddy-say"></span></div>` : ''}</div>
       <div><div class="bandtext" id="bandtext"></div><div class="btnrow" id="tbtns"></div></div>
     </div>
+    ${T.run === 'idle' ? '<button class="spacepill" data-act="space">需要停一下嗎？<b>跟著引導做三分鐘呼吸空間 ›</b></button>' : ''}
   </div>
   <div class="sec">
-    ${await intentionHTML()}
-    ${await togetherHTML()}
-    <button class="spacecard" data-act="space"><b>需要停一下嗎？</b><span>跟著引導做三分鐘呼吸空間</span></button>
     <h2>今天想練習什麼？</h2>
     <div class="chips" role="group" aria-label="選擇練習" data-tour="chips">
       ${S.types.map(t => `<button class="chip ${T.type === t.id ? 'on' : ''}" aria-pressed="${T.type === t.id}" data-act="pick" data-id="${t.id}" ${T.run !== 'idle' ? 'disabled' : ''}>${t.id === 'custom' ? '＋ 自訂' : esc(t.name_zh)}</button>`).join('')}
     </div>
     ${T.type === 'custom' ? `<label class="lab" for="cname" style="font-weight:500;font-size:13px;color:var(--muted)">練習名稱（自己取）</label><input class="input" id="cname" data-bind="custom" maxlength="30" placeholder="例如：正念洗碗" value="${esc(T.custom)}">` : ''}
-    <div data-tour="remind" style="display:flex;flex-direction:column;gap:10px"><div style="font-size:14px;font-weight:700">設定提醒時間 <span class="hint" style="font-weight:400">按 − ＋ 調整</span></div>
+    <details class="remindbox" data-tour="remind" ${remindOpen ? 'open' : ''}><summary><span>提醒：<b>${T.off ? '不提醒' : T.min + ' 分鐘'}</b>${!T.off && (T.bell || T.buzz) ? ' · ' + [T.bell ? '鐘聲' : '', T.buzz ? '震動' : ''].filter(Boolean).join('、') : ''}</span><em>調整</em></summary>
+    <div style="display:flex;flex-direction:column;gap:10px;padding-top:10px"><div style="font-size:14px;font-weight:700">設定提醒時間 <span class="hint" style="font-weight:400">按 − ＋ 調整</span></div>
     <div class="row">
       <button class="round" data-act="minus" aria-label="減少時間">−</button>
       <div class="minbox"><span>提醒</span><b id="minv">${T.off ? '—' : T.min}</b><span>${T.off ? '' : '分鐘'}</span></div>
@@ -368,13 +379,16 @@ routes.today = async () => {
       <button class="chip sm ${T.bell ? 'on' : ''}" aria-pressed="${T.bell}" data-act="bell">${T.bell ? '✓ ' : ''}鐘聲</button>
       <button class="chip sm ${T.buzz ? 'on' : ''}" aria-pressed="${T.buzz}" data-act="buzz">${T.buzz ? '✓ ' : ''}震動</button>
       <button class="link" data-act="test-bell" style="font-size:13px;margin-left:auto">試聽</button>
-    </div></div>
+    </div></div></details>
     <div class="hint">${T.off ? '不設提醒，碼錶會一直計時。' : T.min + ' 分鐘時提醒，想繼續就繼續。'}停下來時記錄實際時間。<button class="link" data-tour="direct" data-act="direct" style="font-size:13px;min-height:0">已經練完了？直接記錄</button></div>
     <div class="between" style="margin-top:6px"><h2>今天的練習</h2><span class="badge" data-tour="badge">${badge}</span></div>
     ${S.todaySessions.length ? S.todaySessions.map(s => `<div class="item"><div class="check">${icon.check}</div><div style="flex:1;font-size:15px">${esc(s.custom_name || typeName(s.practice_type))}${s.practice_type === 'custom' ? ' <span class="tag">自訂</span>' : ''}</div><span class="hint" style="white-space:nowrap">${s.actual_min} 分鐘${Number(s.credited_min) > s.actual_min ? ' ×1.5' : ''}</span></div>`).join('') : '<div class="empty">今天還沒有練習，從一個小小的開始就好。</div>'}
+    ${social ? `<h2>和同學一起</h2>${social}` : ''}
     <div style="height:8px"></div>
   </div>`;
 };
+let remindOpen = false;
+document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('remindbox')) remindOpen = e.target.open; }, true);
 function updateTimerUI() {
   const sec = elapsed();
   const el = id => document.getElementById(id);
@@ -746,8 +760,9 @@ async function togetherHTML() {
   await loadTogether(); await loadAvatars(S.klass.id);
   const me = S.session.user.id;
   const kn = await sb.rpc('kind_news'); const news = Array.isArray(kn.data) ? kn.data : [];
-  const wq = await sb.rpc('class_wishes', { p_class: S.klass.id }); const wl = (Array.isArray(wq.data) ? wq.data : []).filter(w => !(w.mine && w.n === 1));
-  const wishLine = wl.length ? `<a class="wishline" href="#/group"><b>同學送給全班的祝福</b><span>${wl.map(w => esc(w.wish)).join('、')}</span></a>` : '';
+  const wq = await sb.rpc('my_wishes'); const wl = Array.isArray(wq.data) ? wq.data : [];
+  const wishSeen = store.get('wish.' + me, '') || ''; const wnew = wl.filter(w => w.at > wishSeen);
+  const wishLine = wnew.length ? `<div class="wishline"><b>有同學偷偷送你祝福 ♡</b><span>${[...new Set(wnew.map(w => w.wish))].map(esc).join('、')}</span><button class="link" data-act="wish-ok" data-at="${esc(wnew[0].at)}" style="align-self:flex-start">收下了</button></div>` : '';
   const seenKey = 'kind.' + me; const seen = store.get(seenKey, '') || '';
   const fresh = news.filter(x => x.at > seen);
   const newsHTML = fresh.length ? `<div class="tog done kindnews">${partner() ? creatureImg(partner(), 52, { full: true, bare: true }) : ''}<div class="tog-b">${fresh.slice(0, 4).map(x => `<b>${esc(x.from_name)}${x.kind === 'raisin' ? '送你的念獸一顆葡萄乾 ♡' : '對你的練習說了「感恩」 ♡'}</b>`).join('')}
@@ -816,13 +831,24 @@ function guidedSpace() {
     <div class="b-top"><span id="sp-step">準備</span><button class="link" data-sp="stop" style="color:#fff">結束</button></div>
     <div class="sp-dots">${SPACE_STEPS.map((x, k) => `<i data-k="${k}"><b>${k + 1}</b>${x[0]}</i>`).join('')}</div>
     <div class="b-stage ${reduce ? '' : 'slow'}"><div class="b-halo"></div><div class="b-mon">${p ? creatureImg(p, 180, { full: true, bare: true }) : ''}</div></div>
+    <div class="sp-cue" id="sp-cue" aria-hidden="true"></div>
     <div class="sp-main" id="sp-main" aria-live="polite">找一個舒服的姿勢，坐著或站著都可以。</div>
     <div class="sp-sub" id="sp-sub">準備好了，就輕輕閉上眼睛，或看著前方某一點。</div>
     <div class="sp-bar"><i id="sp-bar"></i></div>
     <div class="b-end" id="sp-end"></div></div>`;
   document.body.appendChild(o);
-  const STEP = 60000; let k = -1, timers = [], t0 = 0, raf = 0, stopped = false;
+  const STEP = 60000; let k = -1, timers = [], t0 = 0, raf = 0, stopped = false, loop = null;
   const later = (f, ms) => timers.push(setTimeout(f, ms));
+  const stage = o.querySelector('.b-stage'), cue = o.querySelector('#sp-cue');
+  SFX.space(); stage.classList.add('aware');
+  // 第一步：念頭像小泡泡飄過；第二步：跟著吸吐；第三步：光圈往外擴散
+  const thought = () => { if (stopped || reduce) return; const b = document.createElement('i'); b.className = 'sp-thought';
+    b.style.left = (20 + Math.random() * 60) + '%'; b.style.setProperty('--dx', (Math.random() * 60 - 30) + 'px'); b.style.width = b.style.height = (10 + Math.random() * 18) + 'px';
+    stage.appendChild(b); setTimeout(() => b.remove(), 7000); };
+  const breathLoop = () => { if (stopped || k !== 1) return; stage.classList.remove('out'); stage.classList.add('in'); cue.textContent = '吸氣……'; SFX.inhale();
+    later(() => { if (stopped || k !== 1) return; stage.classList.remove('in'); stage.classList.add('out'); cue.textContent = '吐氣……'; SFX.exhale(); }, 4000);
+    later(breathLoop, 10000); };
+  const ripple = () => { if (stopped || reduce) return; const r = document.createElement('i'); r.className = 'sp-ripple'; stage.appendChild(r); setTimeout(() => r.remove(), 6000); };
   const tickBar = () => { if (stopped) return; const el = (Date.now() - t0) / (STEP * 3); o.querySelector('#sp-bar').style.width = Math.min(100, el * 100) + '%'; raf = requestAnimationFrame(tickBar); };
   const step = () => {
     if (stopped) return; k++;
@@ -831,26 +857,30 @@ function guidedSpace() {
     o.querySelectorAll('.sp-dots i').forEach((d, j) => d.className = j < k ? 'done' : j === k ? 'on' : '');
     o.querySelector('#sp-step').textContent = `第 ${k + 1} 步 · ${name}`;
     o.querySelector('#sp-main').textContent = main; o.querySelector('#sp-sub').textContent = sub;
-    o.querySelector('.b-stage').classList.toggle('breathing', k === 1 && !reduce);
+    clearInterval(loop); stage.classList.remove('aware', 'in', 'out', 'expand'); cue.textContent = '';
+    if (k === 0) { stage.classList.add('aware'); thought(); loop = setInterval(thought, 2600); }
+    if (k === 1) breathLoop();
+    if (k === 2) { stage.classList.add('expand'); ripple(); loop = setInterval(ripple, 2400); }
     if (k > 0) softBell();
     later(step, STEP);
   };
   const finish = () => {
-    stopped = true; timers.forEach(clearTimeout); cancelAnimationFrame(raf); softBell();
+    stopped = true; timers.forEach(clearTimeout); cancelAnimationFrame(raf); clearInterval(loop); SFX.space();
+    stage.classList.remove('aware', 'in', 'out', 'expand'); stage.classList.add('happy'); cue.textContent = '';
     o.querySelectorAll('.sp-dots i').forEach(d => d.className = 'done');
     o.querySelector('#sp-step').textContent = '完成';
     o.querySelector('#sp-main').textContent = '三分鐘的呼吸空間，結束了。';
     o.querySelector('#sp-sub').textContent = '慢慢睜開眼睛，感覺一下現在的自己。';
     o.querySelector('#sp-end').innerHTML = `<button class="btn white block" data-sp="log">記錄這次的呼吸空間</button><button class="btn ghost block" data-sp="close">不用記錄</button>`;
   };
-  later(() => { if (stopped) return; t0 = Date.now(); softBell(); tickBar(); step(); }, reduce ? 800 : 6000);
+  later(() => { if (stopped) return; t0 = Date.now(); tickBar(); step(); }, reduce ? 800 : 5000);
   o.addEventListener('click', ev => {
     const b = ev.target.closest('[data-sp]'); if (!b) return;
     if (b.dataset.sp === 'stop') {
-      if (k >= 0 && !stopped) { const m = Math.max(1, Math.round((Date.now() - t0) / 60000)); stopped = true; timers.forEach(clearTimeout); cancelAnimationFrame(raf);
+      if (k >= 0 && !stopped) { const m = Math.max(1, Math.round((Date.now() - t0) / 60000)); stopped = true; timers.forEach(clearTimeout); cancelAnimationFrame(raf); clearInterval(loop); cue.textContent = '';
         o.querySelector('#sp-main').textContent = '停在這裡也很好。'; o.querySelector('#sp-sub').textContent = '';
         o.querySelector('#sp-end').innerHTML = `<button class="btn white block" data-sp="log" data-min="${m}">記錄成 ${m} 分鐘的呼吸空間</button><button class="btn ghost block" data-sp="close">不用記錄</button>`; return; }
-      stopped = true; timers.forEach(clearTimeout); cancelAnimationFrame(raf); o.remove(); return;
+      stopped = true; timers.forEach(clearTimeout); cancelAnimationFrame(raf); clearInterval(loop); o.remove(); return;
     }
     if (b.dataset.sp === 'close') { o.remove(); return; }
     if (b.dataset.sp === 'log') { const m = +(b.dataset.min || 3);
@@ -865,19 +895,54 @@ function softBell() {
 
 // ---------- 每週的意圖 ----------
 const INTENT_IDEAS = ['對自己溫柔一點', '吃飯時慢一點', '先呼吸，再回應', '好好睡覺', '多注意身體的感覺', '每天停下來三次'];
-async function intentionHTML() {
+let INT = { cur: null, last: null };
+async function intentionLine() {
   const ws0 = weekStart(todayTW()); const prev = addDays(ws0, -7);
   const { data } = await sb.from('weekly_intentions').select('*').eq('user_id', S.session.user.id).in('week_start', [ws0, prev]);
   const rows = Array.isArray(data) ? data : [];
-  const cur = rows.find(x => x.week_start === ws0), last = rows.find(x => x.week_start === prev);
-  if (last && !last.noticed && !cur) return `<div class="intent ask"><b>上週你的意圖是「${esc(last.intention)}」</b><span>這週回頭看，你有注意到它嗎？</span>
-    <div class="row" style="gap:6px;flex-wrap:wrap">${[['yes', '有'], ['sometimes', '有時候'], ['not_really', '沒什麼注意到']].map(([k, l]) => `<button class="chip" data-act="int-noticed" data-v="${k}" data-w="${prev}">${l}</button>`).join('')}</div>
-    <span class="hint" style="font-size:15px">沒注意到也沒關係，現在注意到了，就是練習。</span></div>`;
-  if (!cur) return `<form class="intent" data-form="intent"><b>這週，你想帶著什麼練習？</b><span>一句話就好。這週每天打開時，都會提醒你一次。</span>
-    <input class="input" name="v" maxlength="60" placeholder="例如：對自己溫柔一點" style="font-size:18px">
-    <div class="row" style="gap:6px;flex-wrap:wrap">${INTENT_IDEAS.map(x => `<button type="button" class="chip sm" data-act="int-idea" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
-    <div class="row" style="gap:8px"><button class="btn" style="flex:1">這週就帶著它</button><button type="button" class="btn soft" data-act="int-later" style="flex:none;padding:0 14px">之後再說</button></div></form>`;
-  return `<div class="intent set"><span>這週的意圖</span><b>「${esc(cur.intention)}」</b></div>`;
+  INT = { cur: rows.find(x => x.week_start === ws0) || null, last: rows.find(x => x.week_start === prev) || null, ws0, prev };
+  if (INT.last && !INT.last.noticed && !INT.cur) return `<button class="intentline ask" data-act="int-open">上週的意圖「${esc(INT.last.intention)}」，有注意到嗎？<em>›</em></button>`;
+  if (!INT.cur) return store.get('int.later.' + ws0, null) ? '' : `<button class="intentline ask" data-act="int-open">這週，想帶著什麼練習？<em>寫一句 ›</em></button>`;
+  return `<button class="intentline" data-act="int-open">這週的意圖：<b>「${esc(INT.cur.intention)}」</b></button>`;
+}
+function wishSheet(to, name) {
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h">${avatar(to, name, 72)}<h3 id="sheet-h">送給${esc(name)}的祝福</h3>
+    <p style="font-size:16px;margin:0;color:var(--ink2)">${esc(name)}會收到這句話，但不會知道是誰送的。</p>
+    <div class="wishpick">${WISHES.map(w => `<button class="chip" data-w="${esc(w)}">${esc(w)}</button>`).join('')}</div>
+    <button class="btn soft block" data-sheet="close">取消</button></div>`;
+  document.body.appendChild(o);
+  o.addEventListener('click', async ev => { const w = ev.target.closest('[data-w]');
+    if (w) { w.disabled = true; const { error } = await sb.rpc('send_wish', { p_wish: w.dataset.w, p_to: to });
+      if (error) { w.disabled = false; return toast(niceErr(error)); } SFX.wish(); o.remove(); toast(`把「${w.dataset.w}」偷偷送給${name}了 ♡`); render(); return; }
+    if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
+}
+function intentSheet() {
+  const reflect = INT.last && !INT.last.noticed && !INT.cur;
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h">${reflect ? `
+    <h3 id="sheet-h">上週的意圖</h3><p style="font-size:19px;margin:0">「${esc(INT.last.intention)}」</p>
+    <p style="font-size:17px;margin:0">這週回頭看，你有注意到它嗎？</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:center">${[['yes', '有'], ['sometimes', '有時候'], ['not_really', '沒什麼注意到']].map(([k, l]) => `<button class="chip" data-noticed="${k}">${l}</button>`).join('')}</div>
+    <div class="hint" style="font-size:15px">沒注意到也沒關係，現在注意到了，就是練習。</div>` : `
+    <h3 id="sheet-h">這週的意圖</h3><p style="font-size:17px;margin:0">這週，你想帶著什麼練習？一句話就好。</p>
+    <form class="intentform" style="width:100%;display:flex;flex-direction:column;gap:8px">
+      <input class="input" name="v" maxlength="60" value="${esc(INT.cur ? INT.cur.intention : '')}" placeholder="例如：對自己溫柔一點" style="font-size:18px">
+      <div class="row" style="gap:6px;flex-wrap:wrap">${INTENT_IDEAS.map(x => `<button type="button" class="chip sm" data-idea="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+      <button class="btn block">這週就帶著它</button></form>`}
+    <button class="btn soft block" data-sheet="close">${reflect || INT.cur ? '關閉' : '之後再說'}</button></div>`;
+  document.body.appendChild(o);
+  o.addEventListener('click', async ev => {
+    const id = ev.target.closest('[data-idea]'); if (id) { o.querySelector('input[name=v]').value = id.dataset.idea; return; }
+    const nb = ev.target.closest('[data-noticed]');
+    if (nb) { const { error } = await sb.from('weekly_intentions').update({ noticed: nb.dataset.noticed }).eq('user_id', S.session.user.id).eq('week_start', INT.prev);
+      if (error) return toast(niceErr(error)); o.remove(); toast(nb.dataset.noticed === 'not_really' ? '沒關係，這週再試試看 ♡' : '真好，看見了 ♡'); render(); return; }
+    if (ev.target === o || ev.target.closest('[data-sheet=close]')) { if (!INT.cur && !(INT.last && !INT.last.noticed)) store.set('int.later.' + INT.ws0, 1); o.remove(); render(); }
+  });
+  const f = o.querySelector('.intentform');
+  if (f) f.addEventListener('submit', async e => { e.preventDefault(); const v = f.v.value.trim(); if (!v) return toast('寫一句話，或點一個例子');
+    const { error } = await sb.from('weekly_intentions').upsert({ user_id: S.session.user.id, week_start: INT.ws0, intention: v });
+    if (error) return toast(niceErr(error)); o.remove(); toast('這週就帶著它練習吧'); render(); });
 }
 
 // ---------- 需要支持的時候 ----------
@@ -915,6 +980,12 @@ routes.me = async () => {
     <div class="hint" style="font-size:16px">同學和老師看到的就是這個名字。</div>
     <form class="row" data-form="myname" style="gap:8px"><input class="input" name="n" maxlength="12" value="${esc(nick)}" aria-label="我的名字" style="font-size:19px"><button class="btn" style="flex:none">儲存</button></form>
 
+    <h2>字體大小</h2>
+    <div class="seg fzseg">${FONT_SIZES.map(([k, l]) => `<button type="button" class="chip ${(store.get('font', 'n')) === k ? 'on' : ''}" aria-pressed="${store.get('font', 'n') === k}" data-act="font" data-v="${k}" style="font-size:${k === 'n' ? 16 : k === 'l' ? 18 : 20}px">${l}</button>`).join('')}</div>
+    <div class="hint" style="font-size:16px">整個 App 的字和按鈕會一起放大，只影響這支手機或這台電腦。</div>
+    <h2>音效</h2>
+    <div class="seg fzseg" style="grid-template-columns:1fr 1fr">${[[1, '開'], [0, '關']].map(([v, l]) => `<button type="button" class="chip ${store.get('sfx', 1) === v ? 'on' : ''}" aria-pressed="${store.get('sfx', 1) === v}" data-act="sfx" data-v="${v}">${l}</button>`).join('')}</div>
+    <div class="hint" style="font-size:16px">孵蛋、長大、摸念獸、送祝福時的輕柔聲音。練習計時的鐘聲在「今天」頁另外設定。iPhone 開了靜音模式（側邊的靜音鍵）時，可能聽不到聲音。</div>
     <h2>我的大頭貼</h2>
     <div class="card me-av">${p ? `${creatureImg(p, 88, { full: true })}<div><b style="font-size:18px">${esc(creatureInfo(p).name)}</b><div class="hint" style="font-size:16px">你的夥伴就是你的大頭貼。在「大家」、和老師的對話、老師的名單裡，都會看到牠。</div></div>`
       : `<img src="img/egg.png" alt="" style="width:70px"><div class="hint" style="font-size:16px">孵出第一隻念獸後，牠就會成為你的夥伴和大頭貼。</div>`}</div>
@@ -928,12 +999,6 @@ routes.me = async () => {
       <button class="btn block" data-act="tog-new">邀請同學一起練習</button>
     </div>
 
-    <h2>字體大小</h2>
-    <div class="seg fzseg">${FONT_SIZES.map(([k, l]) => `<button type="button" class="chip ${(store.get('font', 'n')) === k ? 'on' : ''}" aria-pressed="${store.get('font', 'n') === k}" data-act="font" data-v="${k}" style="font-size:${k === 'n' ? 16 : k === 'l' ? 18 : 20}px">${l}</button>`).join('')}</div>
-    <div class="hint" style="font-size:16px">整個 App 的字和按鈕會一起放大，只影響這支手機或這台電腦。</div>
-    <h2>音效</h2>
-    <div class="seg fzseg" style="grid-template-columns:1fr 1fr">${[[1, '開'], [0, '關']].map(([v, l]) => `<button type="button" class="chip ${store.get('sfx', 1) === v ? 'on' : ''}" aria-pressed="${store.get('sfx', 1) === v}" data-act="sfx" data-v="${v}">${l}</button>`).join('')}</div>
-    <div class="hint" style="font-size:16px">孵蛋、長大、摸念獸、送祝福時的輕柔聲音。練習計時的鐘聲在「今天」頁另外設定。</div>
     <a class="helplink" href="#/help"><b>需要支持的時候</b><span>心理支持專線、練習時情緒太強烈怎麼辦</span></a>
     <h2>其他</h2>
     <a class="btn soft block" href="#/rules">怎麼養念獸（規則）</a>
@@ -1695,11 +1760,11 @@ routes.group = async () => {
   for (const r of [sum, feed, ws]) if (r.error) throw r.error;
   const sm = sum.data;
   await loadAvatars(cid);
-  const wq = await sb.rpc('class_wishes', { p_class: cid }); const wishes = Array.isArray(wq.data) ? wq.data : [];
-  const sentToday = wishes.some(w => w.mine);
-  const wishBox = `<div class="card wishbox"><div class="between"><b style="font-size:18px">給全班的祝福 <span class="atttag sm">慈心</span></b></div>
-    ${wishes.length ? `<div class="wishes">${wishes.map(w => `<span>${esc(w.wish)}${w.n > 1 ? ' ×' + w.n : ''}</span>`).join('')}</div><div class="hint" style="font-size:15px">過去一天，同學送給全班的祝福。不會顯示是誰送的。</div>` : '<div class="hint" style="font-size:16px">今天還沒有人送祝福。</div>'}
-    ${sentToday ? '<div class="hint" style="font-size:15px">你今天已經送過祝福了 ♡</div>' : `<div class="hint" style="font-size:16px">選一句，匿名送給全班（每天一句）：</div><div class="row" style="gap:6px;flex-wrap:wrap">${WISHES.map(w => `<button class="chip sm" data-act="wish" data-v="${esc(w)}">${esc(w)}</button>`).join('')}</div>`}</div>`;
+  const sentQ = await sb.rpc('my_sent_wishes_today'); const sentTo = new Set((Array.isArray(sentQ.data) ? sentQ.data : []).map(x => x.to_user));
+  const mates = sm.members.filter(m => m.user_id !== S.session.user.id);
+  const wishBox = mates.length ? `<div class="card wishbox"><b style="font-size:18px">偷偷送一句祝福 <span class="atttag sm">慈心</span></b>
+    <div class="hint" style="font-size:16px">選一位同學，送他一句祝福。對方會收到，但不會知道是誰送的。每天最多送 3 句。</div>
+    <div class="tg-mates">${mates.map(m => `<button class="tg-mate ${sentTo.has(m.user_id) ? 'sent' : ''}" data-act="wish-to" data-u="${m.user_id}" data-name="${esc(m.nickname)}">${avatar(m.user_id, m.nickname, 52)}<span>${esc(m.nickname)}${sentTo.has(m.user_id) ? '<br><small>今天送過了 ♡</small>' : ''}</span></button>`).join('')}</div></div>` : '';
   sm.members.forEach(m => memberName[m.user_id] = m.nickname);
   if (sm.teacher) memberName[sm.teacher.user_id] = sm.teacher.name + ' 老師';
   const ids = feed.data.map(x => x.id);
@@ -2089,11 +2154,11 @@ $app.addEventListener('click', async e => {
     case 'me-partner': partnerSheet(); break;
     case 'tog-new': togetherSheet(); break;
     case 'space': guidedSpace(); break;
-    case 'int-idea': { const inp = b.closest('form')?.querySelector('input[name=v]'); if (inp) { inp.value = b.dataset.v; inp.focus(); } break; }
-    case 'int-later': b.closest('.intent')?.remove(); break;
+    case 'int-open': intentSheet(); break;
     case 'int-noticed': { const { error } = await sb.from('weekly_intentions').update({ noticed: b.dataset.v }).eq('user_id', S.session.user.id).eq('week_start', b.dataset.w);
       if (error) toast(niceErr(error)); else { toast(b.dataset.v === 'not_really' ? '沒關係，這週再試試看 ♡' : '真好，看見了 ♡'); render(); } break; }
-    case 'wish': { const { error } = await sb.rpc('send_wish', { p_wish: b.dataset.v }); if (error) toast(niceErr(error)); else { SFX.wish(); toast('祝福送出去了 ♡'); render(); } break; }
+    case 'wish-to': wishSheet(b.dataset.u, b.dataset.name); break;
+    case 'wish-ok': SFX.wish(); store.set('wish.' + S.session.user.id, b.dataset.at); b.closest('.wishline')?.remove(); toast('祝福收下了，也祝福你自己 ♡'); break;
     case 'font': store.set('font', b.dataset.v); applyFont(); render(); break;
     case 'sfx': store.set('sfx', +b.dataset.v); if (+b.dataset.v) SFX.wish(); render(); break;
     case 'kind-ok': SFX.wish(); store.set('kind.' + S.session.user.id, b.dataset.at); b.closest('.kindnews')?.remove(); break;
