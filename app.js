@@ -823,17 +823,31 @@ const SPACE_STEPS = [
   ['集中', '把注意力收回來，輕輕放在呼吸上。', '感覺肚子隨著吸氣鼓起、吐氣落下。心飄走了，就溫柔地帶回來。'],
   ['擴展', '讓注意力慢慢打開，感覺整個身體一起呼吸。', '帶著這份覺察，等一下回到你的生活。']
 ];
+// 語音引導（用手機內建的中文語音，放慢、放輕）
+const VOICE = (() => {
+  const ok = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+  const pick = () => { if (!ok) return null; const vs = speechSynthesis.getVoices();
+    return vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /zh[-_](HK|Hant)/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null; };
+  if (ok) { try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; } catch {} }
+  return {
+    ok, on: () => ok && store.get('spaceVoice', 1) !== 0,
+    say(lines) { if (!this.on()) return; try { speechSynthesis.cancel(); const v = pick();
+      [].concat(lines).forEach(t => { const u = new SpeechSynthesisUtterance(t); u.lang = v ? v.lang : 'zh-TW'; if (v) u.voice = v; u.rate = .78; u.pitch = 1; u.volume = .9; speechSynthesis.speak(u); }); } catch {} },
+    stop() { try { ok && speechSynthesis.cancel(); } catch {} }
+  };
+})();
+const SPACE_MID = ['注意身體的感覺，也注意心裡的念頭。不用趕走，也不用抓住。', '心飄走了，沒關係。溫柔地，把注意力帶回呼吸。', '感覺整個身體，從頭到腳，一起呼吸。'];
 function guidedSpace() {
   unlockAudio();
   const p = partner(); const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const o = document.createElement('div'); o.className = 'breathe-wrap'; o.id = 'sheet';
   o.innerHTML = `<div class="breathe space" role="dialog" aria-modal="true" aria-label="三分鐘呼吸空間">
-    <div class="b-top"><span id="sp-step">準備</span><button class="link" data-sp="stop" style="color:#fff">結束</button></div>
+    <div class="b-top"><span id="sp-step">準備</span><span style="display:flex;gap:16px">${VOICE.ok ? `<button class="link" data-sp="voice" style="color:#fff">${VOICE.on() ? '語音：開' : '語音：關'}</button>` : ''}<button class="link" data-sp="stop" style="color:#fff">結束</button></span></div>
     <div class="sp-dots">${SPACE_STEPS.map((x, k) => `<i data-k="${k}"><b>${k + 1}</b>${x[0]}</i>`).join('')}</div>
     <div class="b-stage ${reduce ? '' : 'slow'}"><div class="b-halo"></div><div class="b-mon">${p ? creatureImg(p, 180, { full: true, bare: true }) : ''}</div></div>
     <div class="sp-cue" id="sp-cue" aria-hidden="true"></div>
     <div class="sp-main" id="sp-main" aria-live="polite">找一個舒服的姿勢，坐著或站著都可以。</div>
-    <div class="sp-sub" id="sp-sub">準備好了，就輕輕閉上眼睛，或看著前方某一點。</div>
+    <div class="sp-sub" id="sp-sub">${VOICE.ok ? '準備好了，可以輕輕閉上眼睛，跟著聲音練習。' : '這支手機沒有中文語音，可以看著畫面練習。鐘聲響起，就是換下一步。'}</div>
     <div class="sp-bar"><i id="sp-bar"></i></div>
     <div class="b-end" id="sp-end"></div></div>`;
   document.body.appendChild(o);
@@ -841,12 +855,15 @@ function guidedSpace() {
   const later = (f, ms) => timers.push(setTimeout(f, ms));
   const stage = o.querySelector('.b-stage'), cue = o.querySelector('#sp-cue');
   SFX.space(); stage.classList.add('aware');
+  VOICE.say(['找一個舒服的姿勢，坐著或站著都可以。', '準備好了，可以輕輕閉上眼睛，跟著我的聲音。']);
   // 第一步：念頭像小泡泡飄過；第二步：跟著吸吐；第三步：光圈往外擴散
   const thought = () => { if (stopped || reduce) return; const b = document.createElement('i'); b.className = 'sp-thought';
     b.style.left = (20 + Math.random() * 60) + '%'; b.style.setProperty('--dx', (Math.random() * 60 - 30) + 'px'); b.style.width = b.style.height = (10 + Math.random() * 18) + 'px';
     stage.appendChild(b); setTimeout(() => b.remove(), 7000); };
-  const breathLoop = () => { if (stopped || k !== 1) return; stage.classList.remove('out'); stage.classList.add('in'); cue.textContent = '吸氣……'; SFX.inhale();
-    later(() => { if (stopped || k !== 1) return; stage.classList.remove('in'); stage.classList.add('out'); cue.textContent = '吐氣……'; SFX.exhale(); }, 4000);
+  let bn = 0;
+  const breathLoop = () => { if (stopped || k !== 1) return; bn++; stage.classList.remove('out'); stage.classList.add('in'); cue.textContent = '吸氣……'; SFX.inhale();
+    if (bn >= 2 && bn <= 3) VOICE.say('吸氣');
+    later(() => { if (stopped || k !== 1) return; stage.classList.remove('in'); stage.classList.add('out'); cue.textContent = '吐氣……'; SFX.exhale(); if (bn >= 2 && bn <= 3) VOICE.say('吐氣'); }, 4000);
     later(breathLoop, 10000); };
   const ripple = () => { if (stopped || reduce) return; const r = document.createElement('i'); r.className = 'sp-ripple'; stage.appendChild(r); setTimeout(() => r.remove(), 6000); };
   const tickBar = () => { if (stopped) return; const el = (Date.now() - t0) / (STEP * 3); o.querySelector('#sp-bar').style.width = Math.min(100, el * 100) + '%'; raf = requestAnimationFrame(tickBar); };
@@ -858,6 +875,8 @@ function guidedSpace() {
     o.querySelector('#sp-step').textContent = `第 ${k + 1} 步 · ${name}`;
     o.querySelector('#sp-main').textContent = main; o.querySelector('#sp-sub').textContent = sub;
     clearInterval(loop); stage.classList.remove('aware', 'in', 'out', 'expand'); cue.textContent = '';
+    VOICE.say([`第${['一', '二', '三'][k]}步，${name}。`, main, sub]);
+    later(() => { if (!stopped && k === kk) VOICE.say(SPACE_MID[kk]); }, 32000); const kk = k;
     if (k === 0) { stage.classList.add('aware'); thought(); loop = setInterval(thought, 2600); }
     if (k === 1) breathLoop();
     if (k === 2) { stage.classList.add('expand'); ripple(); loop = setInterval(ripple, 2400); }
@@ -869,6 +888,7 @@ function guidedSpace() {
     stage.classList.remove('aware', 'in', 'out', 'expand'); stage.classList.add('happy'); cue.textContent = '';
     o.querySelectorAll('.sp-dots i').forEach(d => d.className = 'done');
     o.querySelector('#sp-step').textContent = '完成';
+    VOICE.say(['三分鐘的呼吸空間，結束了。', '慢慢睜開眼睛，感覺一下現在的自己。']);
     o.querySelector('#sp-main').textContent = '三分鐘的呼吸空間，結束了。';
     o.querySelector('#sp-sub').textContent = '慢慢睜開眼睛，感覺一下現在的自己。';
     o.querySelector('#sp-end').innerHTML = `<button class="btn white block" data-sp="log">記錄這次的呼吸空間</button><button class="btn ghost block" data-sp="close">不用記錄</button>`;
@@ -876,6 +896,8 @@ function guidedSpace() {
   later(() => { if (stopped) return; t0 = Date.now(); tickBar(); step(); }, reduce ? 800 : 5000);
   o.addEventListener('click', ev => {
     const b = ev.target.closest('[data-sp]'); if (!b) return;
+    if (b.dataset.sp === 'voice') { const nv = VOICE.on() ? 0 : 1; store.set('spaceVoice', nv); b.textContent = nv ? '語音：開' : '語音：關'; if (!nv) VOICE.stop(); else VOICE.say('語音引導，打開了。'); return; }
+    if (b.dataset.sp !== 'log') VOICE.stop();
     if (b.dataset.sp === 'stop') {
       if (k >= 0 && !stopped) { const m = Math.max(1, Math.round((Date.now() - t0) / 60000)); stopped = true; timers.forEach(clearTimeout); cancelAnimationFrame(raf); clearInterval(loop); cue.textContent = '';
         o.querySelector('#sp-main').textContent = '停在這裡也很好。'; o.querySelector('#sp-sub').textContent = '';
