@@ -151,8 +151,29 @@ function elapsed() {
 }
 let audio = null, wake = null, tick = null;
 function unlockAudio() {
-  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch {}
+  try {
+    // iPhone：讓網頁聲音走「媒體播放」，靜音鍵打開時也聽得到
+    if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback';
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    if (!audio.__primed) { const b = audio.createBuffer(1, 1, 22050), src = audio.createBufferSource(); src.buffer = b; src.connect(audio.destination); src.start(0); audio.__primed = true; }
+  } catch {}
+  keepMediaSession();
 }
+// 舊版 iPhone 的做法：播放一段無聲的音訊，讓之後的聲音不被靜音鍵關掉
+let silentEl = null;
+function keepMediaSession() {
+  if (silentEl || !/iP(hone|ad|od)/.test(navigator.userAgent) || navigator.audioSession) return;
+  try {
+    const n = 2205, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 22050, true); v.setUint32(28, 44100, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+    silentEl = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }))); silentEl.loop = true; silentEl.setAttribute('playsinline', ''); silentEl.play().catch(() => { silentEl = null; });
+  } catch { silentEl = null; }
+}
+// 第一次碰到畫面時就把聲音打開（之後在計時器、動畫裡播的聲音才不會被擋掉）
+['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, () => unlockAudio(), { capture: true, passive: true }));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && audio && audio.state !== 'running') { try { audio.resume(); } catch {} } });
 // ---------- 正念音效（程式合成，輕柔、五聲音階、慢慢消失） ----------
 const SFX = (() => {
   const on = () => store.get('sfx', 1) !== 0;
@@ -1007,6 +1028,7 @@ routes.me = async () => {
     <div class="hint" style="font-size:16px">整個 App 的字和按鈕會一起放大，只影響這支手機或這台電腦。</div>
     <h2>音效</h2>
     <div class="seg fzseg" style="grid-template-columns:1fr 1fr">${[[1, '開'], [0, '關']].map(([v, l]) => `<button type="button" class="chip ${store.get('sfx', 1) === v ? 'on' : ''}" aria-pressed="${store.get('sfx', 1) === v}" data-act="sfx" data-v="${v}">${l}</button>`).join('')}</div>
+    <button class="btn soft block" data-act="sfx-test" style="margin-top:6px">試聽一下</button>
     <div class="hint" style="font-size:16px">孵蛋、長大、摸念獸、送祝福時的輕柔聲音。練習計時的鐘聲在「今天」頁另外設定。iPhone 開了靜音模式（側邊的靜音鍵）時，可能聽不到聲音。</div>
     <h2>我的大頭貼</h2>
     <div class="card me-av">${p ? `${creatureImg(p, 88, { full: true })}<div><b style="font-size:18px">${esc(creatureInfo(p).name)}</b><div class="hint" style="font-size:16px">你的夥伴就是你的大頭貼。在「大家」、和老師的對話、老師的名單裡，都會看到牠。</div></div>`
@@ -2237,6 +2259,7 @@ $app.addEventListener('click', async e => {
     case 'mood-del': { const { error } = await sb.rpc('delete_mood', { p_id: b.dataset.id }); if (error) toast(niceErr(error)); else { toast('刪掉了'); render(); } break; }
     case 'wish-ok': SFX.wish(); store.set('wish.' + S.session.user.id, b.dataset.at); b.closest('.wishline')?.remove(); toast('祝福收下了，也祝福你自己 ♡'); break;
     case 'font': store.set('font', b.dataset.v); applyFont(); render(); break;
+    case 'sfx-test': unlockAudio(); SFX.hatch(); setTimeout(() => VOICE.say('聽得到我的聲音嗎？'), 1800); toast('聽不到的話：檢查手機音量、靜音鍵，或藍牙耳機有沒有連著'); break;
     case 'sfx': store.set('sfx', +b.dataset.v); if (+b.dataset.v) SFX.wish(); render(); break;
     case 'kind-ok': SFX.wish(); store.set('kind.' + S.session.user.id, b.dataset.at); b.closest('.kindnews')?.remove(); break;
     case 'tog-no': { const { error } = await sb.rpc('decline_together', { p_invite: b.dataset.id }); if (error) toast(niceErr(error)); else { toast('沒關係，下次再一起'); render(); } break; }
