@@ -852,8 +852,13 @@ const VOICE = (() => {
   if (ok) { try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; } catch {} }
   return {
     ok, on: () => ok && store.get('spaceVoice', 1) !== 0,
-    say(lines) { if (!this.on()) return; try { speechSynthesis.cancel(); const v = pick();
-      [].concat(lines).forEach(t => { const u = new SpeechSynthesisUtterance(t); u.lang = v ? v.lang : 'zh-TW'; if (v) u.voice = v; u.rate = .78; u.pitch = 1; u.volume = .9; speechSynthesis.speak(u); }); } catch {} },
+    // 排隊說：不會打斷正在說的話；done 在全部說完時呼叫（沒有語音時馬上呼叫）
+    say(lines, done) { if (!this.on()) { done && done(); return; } try { const v = pick(); const arr = [].concat(lines); let left = arr.length; let fired = false;
+      const fin = () => { if (!fired) { fired = true; done && done(); } };
+      arr.forEach(t => { const u = new SpeechSynthesisUtterance(t); u.lang = v ? v.lang : 'zh-TW'; if (v) u.voice = v; u.rate = .78; u.pitch = 1; u.volume = .9;
+        u.onend = u.onerror = () => { if (--left <= 0) fin(); }; speechSynthesis.speak(u); });
+      if (done) setTimeout(fin, 2500 + arr.join('').length * 380); } catch { done && done(); } },
+    busy() { try { return this.on() && (speechSynthesis.speaking || speechSynthesis.pending); } catch { return false; } },
     stop() { try { ok && speechSynthesis.cancel(); } catch {} }
   };
 })();
@@ -876,15 +881,16 @@ function guidedSpace() {
   const later = (f, ms) => timers.push(setTimeout(f, ms));
   const stage = o.querySelector('.b-stage'), cue = o.querySelector('#sp-cue');
   SFX.space(); stage.classList.add('aware');
-  VOICE.say(['找一個舒服的姿勢，坐著或站著都可以。', '準備好了，可以輕輕閉上眼睛，跟著我的聲音。']);
+  let introDone = false;
+  VOICE.say(['找一個舒服的姿勢，坐著或站著都可以。', '準備好了，可以輕輕閉上眼睛，跟著我的聲音。'], () => { introDone = true; });
   // 第一步：念頭像小泡泡飄過；第二步：跟著吸吐；第三步：光圈往外擴散
   const thought = () => { if (stopped || reduce) return; const b = document.createElement('i'); b.className = 'sp-thought';
     b.style.left = (20 + Math.random() * 60) + '%'; b.style.setProperty('--dx', (Math.random() * 60 - 30) + 'px'); b.style.width = b.style.height = (10 + Math.random() * 18) + 'px';
     stage.appendChild(b); setTimeout(() => b.remove(), 7000); };
   let bn = 0;
   const breathLoop = () => { if (stopped || k !== 1) return; bn++; stage.classList.remove('out'); stage.classList.add('in'); cue.textContent = '吸氣……'; SFX.inhale();
-    if (bn >= 2 && bn <= 3) VOICE.say('吸氣');
-    later(() => { if (stopped || k !== 1) return; stage.classList.remove('in'); stage.classList.add('out'); cue.textContent = '吐氣……'; SFX.exhale(); if (bn >= 2 && bn <= 3) VOICE.say('吐氣'); }, 4000);
+    if (bn >= 2 && bn <= 4 && !VOICE.busy()) { VOICE.say('吸氣'); bn = bn === 4 ? 9 : bn; }
+    later(() => { if (stopped || k !== 1) return; stage.classList.remove('in'); stage.classList.add('out'); cue.textContent = '吐氣……'; SFX.exhale(); if (bn >= 2 && bn <= 4 && !VOICE.busy()) VOICE.say('吐氣'); }, 4000);
     later(breathLoop, 10000); };
   const ripple = () => { if (stopped || reduce) return; const r = document.createElement('i'); r.className = 'sp-ripple'; stage.appendChild(r); setTimeout(() => r.remove(), 6000); };
   const tickBar = () => { if (stopped) return; const el = (Date.now() - t0) / (STEP * 3); o.querySelector('#sp-bar').style.width = Math.min(100, el * 100) + '%'; raf = requestAnimationFrame(tickBar); };
@@ -897,7 +903,7 @@ function guidedSpace() {
     o.querySelector('#sp-main').textContent = main; o.querySelector('#sp-sub').textContent = sub;
     clearInterval(loop); stage.classList.remove('aware', 'in', 'out', 'expand'); cue.textContent = '';
     VOICE.say([`第${['一', '二', '三'][k]}步，${name}。`, main, sub]);
-    later(() => { if (!stopped && k === kk) VOICE.say(SPACE_MID[kk]); }, 32000); const kk = k;
+    later(() => { if (!stopped && k === kk && !VOICE.busy()) VOICE.say(SPACE_MID[kk]); }, 32000); const kk = k;
     if (k === 0) { stage.classList.add('aware'); thought(); loop = setInterval(thought, 2600); }
     if (k === 1) breathLoop();
     if (k === 2) { stage.classList.add('expand'); ripple(); loop = setInterval(ripple, 2400); }
@@ -909,12 +915,13 @@ function guidedSpace() {
     stage.classList.remove('aware', 'in', 'out', 'expand'); stage.classList.add('happy'); cue.textContent = '';
     o.querySelectorAll('.sp-dots i').forEach(d => d.className = 'done');
     o.querySelector('#sp-step').textContent = '完成';
-    VOICE.say(['三分鐘的呼吸空間，結束了。', '慢慢睜開眼睛，感覺一下現在的自己。']);
+    VOICE.stop(); VOICE.say(['三分鐘的呼吸空間，結束了。', '慢慢睜開眼睛，感覺一下現在的自己。']);
     o.querySelector('#sp-main').textContent = '三分鐘的呼吸空間，結束了。';
     o.querySelector('#sp-sub').textContent = '慢慢睜開眼睛，感覺一下現在的自己。';
     o.querySelector('#sp-end').innerHTML = `<button class="btn white block" data-sp="log">記錄這次的呼吸空間</button><button class="btn ghost block" data-sp="close">不用記錄</button>`;
   };
-  later(() => { if (stopped) return; t0 = Date.now(); tickBar(); step(); }, reduce ? 800 : 5000);
+  const begin = () => { if (stopped) return; if (!introDone) return later(begin, 300); later(() => { if (stopped) return; t0 = Date.now(); tickBar(); step(); }, 1200); };
+  later(begin, reduce ? 800 : 3000);
   o.addEventListener('click', ev => {
     const b = ev.target.closest('[data-sp]'); if (!b) return;
     if (b.dataset.sp === 'voice') { const nv = VOICE.on() ? 0 : 1; store.set('spaceVoice', nv); b.textContent = nv ? '語音：開' : '語音：關'; if (!nv) VOICE.stop(); else VOICE.say('語音引導，打開了。'); return; }
@@ -1572,22 +1579,22 @@ function breatheWith(id) {
     if (stopped) return;
     if (n >= TOTAL) return finish();
     n++; cnt.textContent = `第 ${n} 次 / 共 ${TOTAL} 次`;
-    word.textContent = '吸…'; mon.className = 'b-stage in'; SFX.inhale(); if (n <= 2) VOICE.say('吸氣');
-    if (n === 4) VOICE.say('很好，就這樣，跟著自己的節奏。');
-    later(() => { if (stopped) return; word.textContent = '吐…'; mon.className = 'b-stage out'; SFX.exhale(); if (n <= 2) VOICE.say('吐氣'); }, IN);
+    word.textContent = '吸…'; mon.className = 'b-stage in'; SFX.inhale(); if (n <= 2 && !VOICE.busy()) VOICE.say('吸氣');
+    if (n === 4 && !VOICE.busy()) VOICE.say('很好，就這樣，跟著自己的節奏。');
+    later(() => { if (stopped) return; word.textContent = '吐…'; mon.className = 'b-stage out'; SFX.exhale(); if (n <= 2 && !VOICE.busy()) VOICE.say('吐氣'); }, IN);
     later(cycle, IN + OUT);
   };
   const finish = () => {
     stopped = true; timers.forEach(clearTimeout);
     const mins = Math.max(1, Math.round((Date.now() - t0) / 60000));
-    mon.className = 'b-stage happy'; word.textContent = '謝謝你陪我呼吸'; SFX.space(); VOICE.say(['謝謝你陪我呼吸。', '感覺一下，現在的身體。']);
+    mon.className = 'b-stage happy'; word.textContent = '謝謝你陪我呼吸'; SFX.space(); VOICE.stop(); VOICE.say(['謝謝你陪我呼吸。', '感覺一下，現在的身體。']);
     o.querySelector('#b-sub').textContent = `${i.name}覺得好放鬆。`;
     o.querySelector('#b-end').innerHTML = `<button class="btn white block" data-b="log">記錄成 ${mins} 分鐘的呼吸空間</button><button class="btn ghost block" data-b="close">不用記錄</button>`;
     o.querySelector('#b-end').dataset.min = mins;
   };
   unlockAudio(); SFX.space();
-  VOICE.say([`跟著${i.name}，一起呼吸。`, '吸氣的時候，肚子輕輕鼓起來；吐氣的時候，慢慢放鬆。']);
-  later(cycle, reduce ? 300 : 6500);
+  VOICE.say([`跟著${i.name}，一起呼吸。`, '吸氣的時候，肚子輕輕鼓起來；吐氣的時候，慢慢放鬆。'], () => later(cycle, 600));
+  if (!VOICE.on()) {} 
   o.addEventListener('click', ev => {
     const a = ev.target.closest('[data-b]')?.dataset.b; if (!a) return;
     if (a === 'voice') { const nv = VOICE.on() ? 0 : 1; store.set('spaceVoice', nv); ev.target.textContent = nv ? '語音：開' : '語音：關'; if (!nv) VOICE.stop(); return; }
@@ -1800,7 +1807,8 @@ async function moodView(seg, cid) {
   <div class="band"><h1>心情分享</h1><div class="sub">今天發生了什麼？說給同學聽。</div></div>
   <div class="sec">
     ${seg}
-    ${isT ? '<div class="hint" style="font-size:16px">學生發文和留言時，都可以自己選匿名或顯示名字。老師可以留言、刪除，或處理同學的回報；選匿名的人是誰，老師也看不到。</div>' : `<form class="card moodnew" data-form="mood">
+    ${isT ? '<div class="hint" style="font-size:16px">你是這班的老師：可以發文、留言、刪除，或處理同學的回報。選匿名的人是誰，老師也看不到。</div>' : ''}
+    ${`<form class="card moodnew" data-form="mood">
       <b style="font-size:18px">寫下今天的一件事</b>
       <textarea class="input" name="body" maxlength="500" rows="3" placeholder="例如：今天塞車快遲到，但在車上做了三次呼吸，心慢慢靜下來。" style="font-size:17px"></textarea>
       <div class="anonseg" role="radiogroup" aria-label="要不要讓大家知道是你">
