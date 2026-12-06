@@ -70,7 +70,7 @@ textarea.input{min-height:88px;padding:12px 14px;line-height:1.5;resize:vertical
 .form{padding:20px 22px 0;display:flex;flex-direction:column;gap:12px}
 .err{color:#9b3b2e;font-size:14px;background:#f8e9e6;border-radius:10px;padding:10px 12px}
 .ok{color:var(--teal-dd);font-size:14px;background:var(--mist);border-radius:10px;padding:10px 12px;line-height:1.6}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
 .seg .chip{border-radius:12px;min-height:48px;font-size:15px}
 
 /* cards */
@@ -301,8 +301,11 @@ nav.tabs a.on{color:var(--teal);font-weight:700}
 .water .flow.f2{stroke-width:3;stroke-dasharray:6 60;opacity:.35;animation-duration:8s}
 @keyframes fall{to{stroke-dashoffset:-36}}
 @keyframes flow{to{stroke-dashoffset:-560}}
-.petal{position:absolute;top:-3cqw;width:2cqw;height:1.4cqw;border-radius:60% 0;background:#f2b8c6;opacity:0;pointer-events:none;z-index:2000;animation:petal 14s linear infinite}
-@keyframes petal{0%{opacity:0;transform:translate(0,0) rotate(0)}8%{opacity:.9}50%{transform:translate(-12cqw,60cqw) rotate(240deg)}92%{opacity:.8}100%{opacity:0;transform:translate(6cqw,122cqw) rotate(520deg)}}
+.petal{position:absolute;width:0;height:0;pointer-events:none;z-index:1500;animation:leaffall 10s ease-in infinite;opacity:0}
+.petal b{position:absolute;left:-1cqw;top:-.6cqw;width:1.8cqw;height:1.1cqw;border-radius:70% 0 70% 0;background:linear-gradient(135deg,#c8d978,#8fae4a);animation:leafsway 2.4s ease-in-out infinite alternate}
+.petal:nth-of-type(2n) b{background:linear-gradient(135deg,#f6c6d2,#e79ab0)}
+@keyframes leaffall{0%{opacity:0;transform:translateY(0)}6%{opacity:.95}70%{opacity:.95;transform:translateY(24cqw)}78%,100%{opacity:0;transform:translateY(26cqw)}}
+@keyframes leafsway{0%{transform:translateX(-2.2cqw) rotate(-35deg)}100%{transform:translateX(2.2cqw) rotate(35deg)}}
 .bagbtn{position:absolute;right:3cqw;top:3cqw;z-index:3000;display:flex;align-items:center;gap:6px;min-height:44px;border:0;border-radius:999px;background:rgba(255,255,255,.94);color:var(--teal-dd);font-size:15px;font-weight:700;padding:0 14px;box-shadow:0 3px 12px rgba(0,0,0,.18);cursor:pointer}
 .bagbtn b{background:var(--teal-d);color:#fff;border-radius:999px;font-size:12px;padding:1px 7px}
 .sheet.bag{max-height:86vh;overflow:auto}
@@ -566,3 +569,31 @@ h1.who{display:flex;align-items:center;gap:10px}
 .greet-say{position:absolute;top:-30px;right:-46px;background:#fff7e8;border:1px solid #efdcb8;border-radius:16px;padding:5px 12px;font-size:16px;font-weight:700;white-space:nowrap}
 .greet-line{font-size:19px!important;line-height:1.7!important}
 .greet-tip{font-size:17px;line-height:1.6;text-align:left;background:var(--sand);border-radius:14px;padding:10px 14px;width:100%}
+/* ---------- 一起練習 ---------- */
+.togbox{display:flex;flex-direction:column;gap:10px}
+.tog{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:16px;background:#fff;border:1px solid var(--line)}
+.tog.in{background:#fdf6e6;border-color:#eddcae}
+.tog.done{background:#eef6ec;border-color:#cfe3c8}
+.tog.big{padding:16px}.tog.big b{font-size:19px}
+.tog-b{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.tog-b b{font-size:17px;line-height:1.4}.tog-b span{font-size:15px;color:var(--muted);line-height:1.5}
+.tog-b .tog-msg{color:var(--ink2);font-size:16px}
+.tog-ticks{display:flex;gap:12px}.tog-ticks i{font-style:normal;font-size:15px;color:var(--muted)}.tog-ticks i.ok{color:#3f7a4a;font-weight:700}
+.tog-new{margin-top:2px}
+.chips.wrap{flex-wrap:wrap;overflow:visible}
+.tg-mates{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%}
+.tg-mate{display:flex;flex-direction:column;align-items:center;gap:4px;border:2px solid transparent;border-radius:16px;background:none;padding:6px 2px;font:inherit;font-size:15px;color:var(--ink);cursor:pointer}
+.tg-mate.on{border-color:var(--teal-d);background:var(--mist)}
+
+.raisinbtn{touch-action:none}
+.raisin-ghost{position:fixed;z-index:9999;width:54px;height:54px;margin:-27px 0 0 -27px;pointer-events:none;filter:drop-shadow(0 4px 6px rgba(0,0,0,.3))}
+.raisin-ghost svg{width:100%;height:100%}
+.hmon.feed-target .hbody{filter:drop-shadow(0 0 10px #ffe6a8) drop-shadow(0 0 4px #fff)}
+/* 背包裡的蛋 */
+.eggbag{width:100%;display:flex;flex-direction:column;gap:8px;background:#fbf6e9;border:1px solid #eadfbd;border-radius:16px;padding:12px 14px}
+.eggbag-h{display:flex;justify-content:space-between;align-items:center}.eggbag-h b{font-size:18px}
+.eggbag-n{font-size:18px;font-weight:700;color:#8a6a2a}
+.eggrow{display:flex;flex-wrap:wrap;gap:6px}.eggrow img{width:44px;height:52px;object-fit:contain}
+.eggrow img.gold{filter:sepia(1) saturate(3) hue-rotate(-8deg) brightness(1.05) drop-shadow(0 0 4px #ffd76a)}
+.bagegg{display:inline-flex;align-items:center;gap:2px;background:#f4e6c4;color:#7a5a1a;border-radius:999px;font-size:13px;padding:1px 8px 1px 4px}
+.bagegg img{width:16px;height:18px;object-fit:contain}
