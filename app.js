@@ -1559,7 +1559,7 @@ function breatheWith(id) {
   const i = creatureInfo(c); const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const o = document.createElement('div'); o.className = 'breathe-wrap'; o.id = 'sheet';
   o.innerHTML = `<div class="breathe" role="dialog" aria-modal="true" aria-label="和${esc(i.name)}一起呼吸">
-    <div class="b-top"><span id="b-count">第 1 次 / 共 6 次</span><button class="link" data-b="stop" style="color:#fff">結束</button></div>
+    <div class="b-top"><span id="b-count">第 1 次 / 共 6 次</span><span style="display:flex;gap:16px">${VOICE.ok ? `<button class="link" data-b="voice" style="color:#fff">${VOICE.on() ? '語音：開' : '語音：關'}</button>` : ''}<button class="link" data-b="stop" style="color:#fff">結束</button></span></div>
     <div class="b-stage"><div class="b-halo"></div><div class="b-mon" id="b-mon">${creatureImg(c, 220, { full: true, bare: true })}</div></div>
     <div class="b-word" id="b-word" aria-live="polite">準備好了嗎？</div>
     <div class="b-sub" id="b-sub">跟著${esc(i.name)}，肚子鼓起來，再慢慢放鬆。</div>
@@ -1572,21 +1572,27 @@ function breatheWith(id) {
     if (stopped) return;
     if (n >= TOTAL) return finish();
     n++; cnt.textContent = `第 ${n} 次 / 共 ${TOTAL} 次`;
-    word.textContent = '吸…'; mon.className = 'b-stage in';
-    later(() => { word.textContent = '吐…'; mon.className = 'b-stage out'; }, IN);
+    word.textContent = '吸…'; mon.className = 'b-stage in'; SFX.inhale(); if (n <= 2) VOICE.say('吸氣');
+    if (n === 4) VOICE.say('很好，就這樣，跟著自己的節奏。');
+    later(() => { if (stopped) return; word.textContent = '吐…'; mon.className = 'b-stage out'; SFX.exhale(); if (n <= 2) VOICE.say('吐氣'); }, IN);
     later(cycle, IN + OUT);
   };
   const finish = () => {
     stopped = true; timers.forEach(clearTimeout);
     const mins = Math.max(1, Math.round((Date.now() - t0) / 60000));
-    mon.className = 'b-stage happy'; word.textContent = '謝謝你陪我呼吸';
+    mon.className = 'b-stage happy'; word.textContent = '謝謝你陪我呼吸'; SFX.space(); VOICE.say(['謝謝你陪我呼吸。', '感覺一下，現在的身體。']);
     o.querySelector('#b-sub').textContent = `${i.name}覺得好放鬆。`;
     o.querySelector('#b-end').innerHTML = `<button class="btn white block" data-b="log">記錄成 ${mins} 分鐘的呼吸空間</button><button class="btn ghost block" data-b="close">不用記錄</button>`;
     o.querySelector('#b-end').dataset.min = mins;
   };
-  later(cycle, reduce ? 300 : 1800);
+  unlockAudio(); SFX.space();
+  VOICE.say([`跟著${i.name}，一起呼吸。`, '吸氣的時候，肚子輕輕鼓起來；吐氣的時候，慢慢放鬆。']);
+  later(cycle, reduce ? 300 : 6500);
   o.addEventListener('click', ev => {
     const a = ev.target.closest('[data-b]')?.dataset.b; if (!a) return;
+    if (a === 'voice') { const nv = VOICE.on() ? 0 : 1; store.set('spaceVoice', nv); ev.target.textContent = nv ? '語音：開' : '語音：關'; if (!nv) VOICE.stop(); return; }
+    if (a !== 'log' && a !== 'close') VOICE.stop();
+    if (a === 'close') VOICE.stop();
     if (a === 'stop') { if (n < 2) { stopped = true; timers.forEach(clearTimeout); o.remove(); } else finish(); }
     if (a === 'close') o.remove();
     if (a === 'log') { const m = +o.querySelector('#b-end').dataset.min; o.remove();
