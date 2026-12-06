@@ -1787,18 +1787,20 @@ async function moodView(seg, cid) {
       <div class="moodbody">${esc(x.body)}</div>
       ${x.comments.length ? `<div class="moodcs">${x.comments.map(c => `<div class="moodc"><b>${c.by_poster && x.anonymous && !c.author ? '分享的人' : who(c)}</b> ${esc(c.body)}${c.mine || isT ? ` <button class="link" data-act="mood-del" data-id="${c.id}" style="font-size:13px">刪除</button>` : ''}</div>`).join('')}</div>` : ''}
       <form class="moodform" data-form="moodc" data-pid="${x.id}"><input class="input" name="body" maxlength="300" placeholder="溫柔地回應…" aria-label="留言" style="min-height:42px;font-size:16px">
-        <label class="anonchk"><input type="checkbox" name="anon" checked>匿名</label><button class="btn" type="submit" style="min-height:42px;padding:0 14px;flex:none;white-space:nowrap">送出</button></form>
+        <label class="anonchk"><input type="checkbox" name="anon" checked>匿名留言</label><button class="btn" type="submit" style="min-height:42px;padding:0 14px;flex:none;white-space:nowrap">送出</button></form>
       <div class="moodacts">${!x.mine && !isT ? `<button class="link" data-act="mood-report" data-id="${x.id}" style="font-size:14px">回報</button>` : ''}${x.mine || isT ? `<button class="link" data-act="mood-del" data-id="${x.id}" style="font-size:14px">刪除這則</button>` : ''}</div>
     </div>`).join('');
   return `
   <div class="band"><h1>心情分享</h1><div class="sub">今天發生了什麼？說給同學聽。</div></div>
   <div class="sec">
     ${seg}
-    ${isT ? '<div class="hint" style="font-size:16px">老師可以在每則分享下面留言（可選匿名）、刪除，或處理同學的回報。發文的人是誰，老師也看不到。</div>' : `<form class="card moodnew" data-form="mood">
+    ${isT ? '<div class="hint" style="font-size:16px">學生發文和留言時，都可以自己選匿名或顯示名字。老師可以留言、刪除，或處理同學的回報；選匿名的人是誰，老師也看不到。</div>' : `<form class="card moodnew" data-form="mood">
       <b style="font-size:18px">寫下今天的一件事</b>
       <textarea class="input" name="body" maxlength="500" rows="3" placeholder="例如：今天塞車快遲到，但在車上做了三次呼吸，心慢慢靜下來。" style="font-size:17px"></textarea>
-      <label class="anonchk big"><input type="checkbox" name="anon" checked>匿名分享</label>
-      <div class="hint" style="font-size:15px">選匿名，同學和老師在 App 裡都看不到是你。留言也可以選匿名。看到讓人不舒服、或讓你擔心的內容，可以按「回報」，老師會去看。</div>
+      <div class="anonseg" role="radiogroup" aria-label="要不要讓大家知道是你">
+        <label><input type="radio" name="anon" value="1" checked><span>匿名分享</span></label>
+        <label><input type="radio" name="anon" value=""><span>顯示我的名字</span></label></div>
+      <div class="hint" style="font-size:15px">選匿名，同學和老師在 App 裡都看不到是你。每一則留言也可以自己選要不要匿名。看到讓人不舒服、或讓你擔心的內容，可以按「回報」，老師會去看。</div>
       <button class="btn block">分享</button>
       <a class="helpmini" href="#/help">很難受的時候，看這裡 ›</a>
     </form>`}
@@ -2366,7 +2368,7 @@ $app.addEventListener('submit', async e => {
       await loadMe(); toast('歡迎！籃子裡有 3 顆蛋等你孵'); go('#/today');
     } else if (kind === 'mood') {
       const body = String(fd.get('body') || '').trim(); if (!body) throw new Error('寫一點點就好');
-      const { error } = await sb.rpc('add_mood_post', { p_body: body, p_anonymous: !!fd.get('anon') }); if (error) throw error;
+      const { error } = await sb.rpc('add_mood_post', { p_body: body, p_anonymous: fd.get('anon') === '1' }); if (error) throw error;
       toast('分享出去了 ♡'); await render();
     } else if (kind === 'moodc') {
       const body = String(fd.get('body') || '').trim(); if (!body) return;

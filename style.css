@@ -742,3 +742,9 @@ body[data-fz=xl] #app, body[data-fz=xl] .sheet, body[data-fz=xl] nav.tabs, body[
 .moodacts{display:flex;justify-content:flex-end;gap:16px}
 .moodflag{display:flex;flex-direction:column;gap:4px;background:#fdecea;border:1px solid #f3c6c0;border-radius:12px;padding:10px 12px}
 .moodflag b{font-size:16px;color:#8a2e22}.moodflag span{font-size:14px;color:var(--ink2)}.moodflag .link{align-self:flex-start;font-size:14px}
+.anonseg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.anonseg label{position:relative}
+.anonseg input{position:absolute;opacity:0;inset:0}
+.anonseg span{display:flex;align-items:center;justify-content:center;min-height:48px;border:1px solid var(--line);border-radius:12px;font-size:16px;background:#fff;cursor:pointer}
+.anonseg input:checked + span{background:var(--teal-d);color:#fff;border-color:var(--teal-d);font-weight:700}
+.anonseg input:focus-visible + span{outline:2px solid var(--teal-d);outline-offset:2px}
