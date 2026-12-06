@@ -1426,7 +1426,7 @@ routes.log = async () => {
   const fil = [['all', '全部'], ['p', '練習'], ['w', '學習單'], ['r', '反思']].map(([k, l]) => `<a class="chip sm ${f === k ? 'on' : ''}" href="#/log?f=${k}" style="text-decoration:none;display:flex;align-items:center">${l}</a>`).join('');
   return `
   <div class="band">
-    <div class="toprow"><h1>我的紀錄</h1><button class="btn white" data-act="direct" style="min-height:40px;font-size:14px;padding:0 16px">＋ 記錄練習</button></div>
+    <div class="toprow"><h1>我的紀錄</h1><button class="btn white" data-act="direct" style="min-height:40px;font-size:14px;padding:0 16px">＋ 補記一筆</button></div>
     <div class="between"><span class="sub">這一週</span><span><b style="font-size:26px">${mins}</b> 分鐘</span></div>
     <div style="display:flex;justify-content:space-between">${dots}</div>
     <div class="sub" style="font-size:13px">練習 ${days.size}／7 天 · 沒練習的那天也沒關係，回來就好</div>
@@ -1454,9 +1454,39 @@ routes.wsview = async () => {
 };
 
 // ---------- everyone ----------
+async function alumniView(seg) {
+  const [f, n] = await Promise.all([sb.rpc('alumni_feed', { p_limit: 40 }), sb.rpc('alumni_count')]);
+  if (f.error) throw f.error;
+  const rows = Array.isArray(f.data) ? f.data : [];
+  for (const x of rows) { memberName[x.user_id] = x.nickname; if (x.family_id && x.user_id !== S.session.user.id) AV[x.user_id] = { family_id: x.family_id, stage: x.stage, variant_id: x.variant_id }; }
+  const ids = rows.map(x => x.id); let reacts = [], comms = [];
+  if (ids.length) { const [r, c] = await Promise.all([sb.from('reactions').select('*').in('session_id', ids), sb.from('comments').select('*').in('session_id', ids).order('created_at')]); reacts = r.data || []; comms = c.data || []; }
+  const me = S.session.user.id;
+  const cards = rows.map(x => { const rs = reacts.filter(r => r.session_id === x.id); const cs = comms.filter(c => c.session_id === x.id);
+    return `<div class="card" id="p-${x.id}">
+      <div class="between"><span class="postwho">${avatar(x.user_id, x.nickname, 40)}<span style="font-size:15px"><b>${esc(x.nickname)}</b> · ${esc(x.custom_name || typeName(x.practice_type))} ${x.actual_min} 分鐘${x.class_name ? `<br><span class="hint" style="font-size:13px">${esc(x.class_name)}</span>` : ''}</span></span><span class="hint" style="white-space:nowrap">${ago(x.created_at)}</span></div>
+      ${x.note ? `<div style="font-size:15px;line-height:1.6;margin-top:6px">${esc(x.note)}</div>` : ''}
+      ${x.attitude && S.att && S.att[x.attitude] ? `<div style="margin-top:6px"><span class="atttag sm">${esc(S.att[x.attitude].name_zh)}</span></div>` : ''}
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">${STICKERS.map(k => { const c = rs.filter(r => r.sticker === k).length; const mine = rs.some(r => r.sticker === k && r.user_id === me); return `<button class="stk ${mine ? 'on' : ''}" aria-pressed="${mine}" data-act="react" data-sid="${x.id}" data-k="${k}">${k}${c ? ' ' + c : ''}</button>`; }).join('')}</div>
+      ${cs.length ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:4px">${cs.map(c => `<div style="font-size:14px;line-height:1.5;background:var(--bg);border-radius:10px;padding:6px 10px"><b>${esc(memberName[c.user_id] || '校友')}</b> ${esc(c.body)}</div>`).join('')}</div>` : ''}
+      <form class="row" data-form="comment" data-sid="${x.id}" style="margin-top:8px;gap:6px"><input class="input" name="body" maxlength="300" placeholder="留言給${esc(x.nickname)}…" aria-label="留言" style="min-height:40px;font-size:15px"><button class="btn" type="submit" style="min-height:40px;padding:0 14px;flex:none;white-space:nowrap">送出</button></form>
+    </div>`; }).join('');
+  return `
+  <div class="band"><h1>校友圈</h1><div class="sub">所有結業學員一起練習 · ${n.data || 0} 位校友</div>
+    <div class="sub" style="font-size:14px">八週結束了，練習還在繼續。這裡只有結業的學員看得到。</div></div>
+  <div class="sec">
+    ${seg}
+    ${hint('alumni', '結業後，你選「分享給大家」的練習會出現在校友圈，所有屆的校友都看得到。不想分享的，練習完選「只給老師看」或「只有自己」。')}
+    ${cards || '<div class="empty">校友圈還很安靜。分享一則練習，當第一個吧！</div>'}
+    <div style="height:16px"></div>
+  </div>`;
+}
 routes.group = async () => {
   if (!S.klass) return go('#/join');
   const cid = S.klass.id;
+  const alumniMe = !!(S.klass.ends_on && S.klass.ends_on < todayTW());
+  const seg = alumniMe ? `<div class="segtabs"><a href="#/group" class="${qs().get('v') === 'alumni' ? '' : 'on'}">我的班級</a><a href="#/group?v=alumni" class="${qs().get('v') === 'alumni' ? 'on' : ''}">校友圈</a></div>` : '';
+  if (alumniMe && qs().get('v') === 'alumni') return alumniView(seg);
   const [sum, feed, ws] = await Promise.all([
     sb.rpc('class_summary', { p_class: cid }),
     sb.from('practice_sessions').select('*').eq('class_id', cid).eq('visibility', 'class').order('created_at', { ascending: false }).limit(40),
@@ -1500,7 +1530,8 @@ routes.group = async () => {
     <div class="sub" style="font-size:13px">練習沒有比賽，每一分鐘都算進全班的一起。</div>
   </div>
   <div class="sec">
-    ${hint('group', '同學選「分享給同學」的練習會出現在這裡。可以給一個貼圖或留言，彼此陪伴。')}
+    ${seg}
+    ${hint('group', '同學選「分享給大家」的練習會出現在這裡。可以給一個貼圖或留言，彼此陪伴。')}
     <div class="between"><h2>今天練習了</h2><span class="hint">${todayN}／${sm.members.length} 位</span></div>
     <div class="row" style="flex-wrap:wrap;gap:10px">${sm.members.map(m => `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;width:62px;font-size:14px;text-align:center">${avatar(m.user_id, m.nickname, 48, m.today)}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%">${esc(m.nickname)}</span></div>`).join('')}</div>
     <h2>大家的分享</h2>
@@ -1621,7 +1652,7 @@ routes.chat = async () => {
 const tcid = () => { let c = store.get('tc', null); if (!S.teaching.find(x => x.id === c)) c = S.teaching[0] && S.teaching[0].id; return c; };
 function teacherHeader(tab, extra = '') {
   const cid = tcid(); const cls = S.teaching.find(c => c.id === cid);
-  const tabs = [['students', '學生'], ['inbox', '訊息'], ['audio', '音檔'], ['classes', '班級']];
+  const tabs = [['overview', '全班狀況'], ['students', '學生'], ['inbox', '訊息'], ['audio', '音檔'], ['classes', '班級']];
   return `<div class="band">
     <div class="toprow"><img class="logo" src="img/logo.png" alt="正念空間">${S.member ? '<a class="pill" href="#/today" style="padding:0 14px">我的練習 ›</a>' : '<button class="pill" data-act="logout" style="padding:0 14px">登出</button>'}</div>
     <h1>老師後台</h1>
@@ -1633,16 +1664,40 @@ async function classUnread(cid) {
   const { data } = await sb.from('messages').select('student_id').eq('class_id', cid).neq('sender_id', S.session.user.id).is('read_at', null);
   const m = {}; (data || []).forEach(x => m[x.student_id] = (m[x.student_id] || 0) + 1); return m;
 }
+async function teacherOverview(cid) {
+  const { data, error } = await sb.rpc('class_overview', { p_class: cid });
+  if (error) throw error;
+  const st = data.students || []; const today = todayTW();
+  const gap = d => d ? Math.round((new Date(today) - new Date(d)) / 864e5) : null;
+  const quiet = st.filter(x => x.last_on == null || gap(x.last_on) >= 3);
+  const oneType = st.filter(x => { const t = x.types_14 || {}; const k = Object.keys(t); const n = Object.values(t).reduce((a, b) => a + b, 0); return k.length === 1 && n >= 3; });
+  const att = data.attitudes_week || {}; const attMax = Math.max(1, ...Object.values(att));
+  const tname = k => esc(typeName(k));
+  const row = x => { const g = gap(x.last_on); const types = Object.entries(x.types_week || {});
+    return `<div class="ovrow"><a class="ovwho" href="#/tstudent?id=${x.user_id}">${avatar(x.user_id, x.nickname, 44)}<span><b>${esc(x.nickname)}</b><small>${x.last_on == null ? '還沒有練習紀錄' : g === 0 ? '今天有練習' : g + ' 天前練習'}</small></span></a>
+      <div class="ovnum"><b>${x.days_week}</b><small>天</small></div><div class="ovnum"><b>${x.min_week}</b><small>分鐘</small></div>
+      <div class="ovtypes">${types.length ? types.map(([k, n]) => `<span>${tname(k)}${n > 1 ? ' ×' + n : ''}</span>`).join('') : '<span class="none">這週還沒練</span>'}</div></div>`; };
+  return `<div class="sec">
+    <div class="hint" style="font-size:15px">這週從 ${esc(data.week_start)} 開始。不包含學生選「只有自己」的紀錄。</div>
+    ${quiet.length ? `<div class="ovalert"><b>3 天以上沒有練習（${quiet.length} 位）</b><div>${quiet.map(x => `<a href="#/tstudent?id=${x.user_id}&tab=chat">${esc(x.nickname)}${x.last_on ? '（' + gap(x.last_on) + ' 天）' : '（還沒開始）'}</a>`).join('')}</div><small>點名字可以直接傳訊息關心。</small></div>` : '<div class="ok">這週大家都有在練習 ♡</div>'}
+    ${oneType.length ? `<div class="ovalert soft"><b>兩週都只做同一種練習（${oneType.length} 位）</b><div>${oneType.map(x => `<a href="#/tstudent?id=${x.user_id}&tab=chat">${esc(x.nickname)}（${tname(Object.keys(x.types_14)[0])}）</a>`).join('')}</div><small>可以邀請他們試試別的練習，念獸也會多一個家族。</small></div>` : ''}
+    <h2>每位學生這週</h2>
+    <div class="card ovlist">${st.length ? st.map(row).join('') : '<div class="empty">這班還沒有學生。</div>'}</div>
+    <h2>全班這週練到的態度</h2>
+    <div class="card attmonth">${Object.keys(att).length ? `<div class="attbars">${(S.attitudes || []).map(a => `<div class="attbar ${att[a.id] ? '' : 'zero'}"><span>${esc(a.name_zh)}</span><i><b style="width:${(att[a.id] || 0) / attMax * 100}%"></b></i><em>${att[a.id] || ''}</em></div>`).join('')}</div><div class="hint" style="font-size:15px">上課時可以問問大家：最常練到的態度，在生活裡是什麼樣子？</div>` : '<div class="hint" style="font-size:16px">這週還沒有學生選「今天我注意到……」。</div>'}</div>
+    <div style="height:16px"></div></div>`;
+}
 routes.teacher = async () => {
   if (S.profile.role !== 'teacher') return go('#/teacher-key');
   const cid = tcid();
-  const tab = qs().get('tab') || (cid ? 'students' : 'classes');
+  const tab = qs().get('tab') || (cid ? 'overview' : 'classes');
   const unread = cid ? await classUnread(cid) : {};
   const totalUnread = Object.values(unread).reduce((a, b) => a + b, 0);
   const head = teacherHeader(tab, totalUnread ? ` <span class="dot">${totalUnread}</span>` : '');
   if (tab === 'classes' || !cid) return head + teacherClasses();
   await loadAvatars(cid);
   if (tab === 'audio') return head + await teacherAudio();
+  if (tab === 'overview') return head + await teacherOverview(cid);
   if (tab === 'inbox') {
     setTimeout(() => listenMessages(`class_id=eq.${cid}`, () => render()), 0);
     const [ms, mem] = await Promise.all([

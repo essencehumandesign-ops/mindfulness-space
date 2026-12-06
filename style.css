@@ -615,3 +615,22 @@ h1.who{display:flex;align-items:center;gap:10px}
 .attcell.on{border:1px solid #e1c77e;background:#fbf3dc;color:#6b4d00}
 .giftbox{width:100%;display:flex;flex-direction:column;gap:6px;text-align:left;border-top:1px solid var(--line);padding-top:12px}
 .kindnews .tog-b b{font-size:16px}
+/* ---------- 校友圈 / 老師全班狀況 ---------- */
+.segtabs{display:grid;grid-template-columns:1fr 1fr;background:var(--mist);border-radius:999px;padding:4px;gap:4px}
+.segtabs a{text-align:center;padding:10px 0;border-radius:999px;font-size:16px;font-weight:700;color:var(--teal-dd);text-decoration:none}
+.segtabs a.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.ovalert{background:#fdf1e6;border:1px solid #efd2b5;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.ovalert.soft{background:#f4f1fb;border-color:#ddd5f0}
+.ovalert b{font-size:17px}.ovalert small{font-size:14px;color:var(--muted)}
+.ovalert div{display:flex;flex-wrap:wrap;gap:6px}
+.ovalert a{background:#fff;border-radius:999px;padding:5px 12px;font-size:15px;color:var(--ink);text-decoration:none;border:1px solid var(--line)}
+.ovlist{display:flex;flex-direction:column;gap:0;padding:4px 12px}
+.ovrow{display:grid;grid-template-columns:1fr auto auto;grid-template-areas:"who d m" "ty ty ty";gap:6px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.ovrow:last-child{border-bottom:0}
+.ovwho{grid-area:who;display:flex;gap:10px;align-items:center;text-decoration:none;color:var(--ink);min-width:0}
+.ovwho b{display:block;font-size:17px}.ovwho small{font-size:14px;color:var(--muted)}
+.ovnum{text-align:center;line-height:1.1}.ovnum b{font-size:20px}.ovnum small{display:block;font-size:12px;color:var(--muted)}
+.ovrow .ovnum:nth-of-type(1){grid-area:d}.ovrow .ovnum:nth-of-type(2){grid-area:m}
+.ovtypes{grid-area:ty;display:flex;flex-wrap:wrap;gap:6px;padding-left:54px}
+.ovtypes span{background:var(--mist);border-radius:999px;padding:2px 10px;font-size:14px;color:var(--teal-dd)}
+.ovtypes span.none{background:none;color:var(--muted);padding-left:0}
