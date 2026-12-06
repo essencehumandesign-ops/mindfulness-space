@@ -454,8 +454,8 @@ nav.tabs a .dot{position:absolute;top:8px;left:55%}
 /* walking styles */
 .hmon.fam-shishi.walk .hbody img{animation:heavywalk .85s cubic-bezier(.3,0,.4,1) infinite!important}
 @keyframes heavywalk{0%,100%{translate:0 0;scale:1.08 .9}20%{scale:1 1}50%{translate:0 -6%;scale:.98 1.03}80%{translate:0 0;scale:1.04 .95}}
-.hmon.fam-liuliu.walk .hbody img,.hmon.fam-liuliu.walk .hbody .ph{animation:springwalk .45s cubic-bezier(.3,0,.4,1) infinite!important}
-@keyframes springwalk{0%,100%{translate:0 0;scale:1.12 .85}50%{translate:0 -20%;scale:.88 1.15}}
+.hmon.fam-liuliu.walk .hbody img,.hmon.fam-liuliu.walk .hbody .ph{animation:springwalk .7s ease-in-out infinite!important}
+@keyframes springwalk{0%,100%{translate:0 0}50%{translate:0 -7%}}
 .hmon.fam-gengen.walk .hbody img,.hmon.fam-gengen.walk .hbody .ph{animation:mindstep 1.1s ease-in-out infinite!important}
 @keyframes mindstep{0%,100%{rotate:-5deg;translate:0 0}25%{rotate:-5deg;translate:0 -4%}50%{rotate:5deg;translate:0 0}75%{rotate:5deg;translate:0 -4%}}
 .hmon.fam-chacha.walk .hbody img,.hmon.fam-chacha.walk .hbody .ph{animation:waddle2 .6s ease-in-out infinite!important}
