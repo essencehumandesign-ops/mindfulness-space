@@ -137,6 +137,7 @@ function creatureImg(c, size, opt = {}) {
   if (opt.bare) return inner;
   return `<span class="cbox" style="width:${size}px;height:${size}px">${inner}</span>`;
 }
+const stageOf = c => S.stages[c.family_id + ':' + Math.min(3, c.stage || 1)] || null;
 const stageImgUrl = (fam, st) => { const x = S.stages[fam + ':' + st]; return x && x.image_url ? x.image_url.replace(/^\//, '') : null; };
 const partner = () => S.creatures.find(c => c.is_partner) || S.creatures[0] || null;
 const typeName = id => (S.types.find(t => t.id === id) || {}).name_zh || id;
@@ -535,7 +536,7 @@ routes.result = () => {
       </div>
       <div class="grow-pre"><h3>咦？${esc(oldName)}在發光…</h3><div class="hint">${final ? '牠好像要變成最後的樣子了！' : ''}點牠一下</div></div>
       <div class="grow-post"><h3>${i.nick ? esc(i.nick) + (final ? ' 變成了' : ' 長成了') + esc(i.species) + '！' : (final ? '最終型態！' : '長大了！') + esc(i.species)}</h3>
-        ${v ? `<span class="rarity">${({ common: '普通', uncommon: '少見 ✦', rare: '稀有 ✦✦' })[v.rarity]}</span><div class="hint" style="margin-top:6px">${esc(v.concept)}</div><p style="font-size:15px;line-height:1.7;text-align:left">${esc(v.story)}</p>` : `<div class="hint">${esc(famOf(c.family_id).grow)}。${i.next ? '下一次長大，還要 ' + i.next.left + ' 分鐘' : ''}</div>`}</div>
+        ${v ? `<span class="rarity">${({ common: '普通', uncommon: '少見 ✦', rare: '稀有 ✦✦' })[v.rarity]}</span><div class="hint" style="margin-top:6px">${esc(v.concept)}</div><p style="font-size:15px;line-height:1.7;text-align:left">${esc(v.story)}</p>` : `${stageOf(c) && stageOf(c).story ? `<p style="font-size:15px;line-height:1.7;text-align:left">${esc(stageOf(c).story)}</p>` : `<div class="hint">${esc(famOf(c.family_id).grow)}。</div>`}${i.next ? `<div class="hint">下一次長大，還要 ${i.next.left} 分鐘</div>` : ''}`}</div>
     </div>`);
   }
   const egg = r.egg && !r.hatched ? `<div class="card"><div class="between"><b>${esc(typeName(r.egg.nest))}巢的蛋</b><span class="hint">${Math.floor(r.egg.progress_min)}／40 分鐘</span></div><div class="bar" style="margin-top:8px"><i style="width:${Math.min(100, r.egg.progress_min / 40 * 100)}%"></i></div></div>`
@@ -757,8 +758,9 @@ async function maybeGreet() {
   else if (gapDays) line = `好久不見，我好想你！不用補，今天從一分鐘開始就好。`;
   else line = `我是你的夥伴。今天想一起練習嗎？`;
   const v = p.stage >= 4 && S.variants[p.variant_id];
+  const ps = !v && stageOf(p);
   const tip = v ? `<div class="greet-tip"><b>今天試試看：</b>${esc(v.try_text)}</div>`
-    : i.next && i.next.left > 0 ? `<div class="hint" style="font-size:16px">再做 <b>${i.next.left} 分鐘${esc(famPractice(p.family_id))}</b>，我就會長大了。</div>` : '';
+    : (ps && ps.try_text ? `<div class="greet-tip"><b>今天試試看：</b>${esc(ps.try_text)}</div>` : '') + (i.next && i.next.left > 0 ? `<div class="hint" style="font-size:16px">再做 <b>${i.next.left} 分鐘${esc(famPractice(p.family_id))}</b>，我就會長大了。</div>` : '');
   const say = fam.say[Math.floor(Math.random() * fam.say.length)];
   const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
   o.innerHTML = `<div class="sheet greet fam-${p.family_id}" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
@@ -1104,7 +1106,7 @@ routes.dex = async () => {
     const vs = allV.filter(v => v.family_id === f.id).sort((a, b) => a.sort - b.sort);
     const top = DEX.top[f.id] || 0;
     const stages = [1, 2, 3].map(n => { const st = S.stages[f.id + ':' + n]; const on = top >= n;
-      return `<div class="dexstage ${on ? '' : 'locked'}">${st && st.image_url ? `<img src="${esc(st.image_url.replace(/^\//, ''))}" alt="${on ? esc(st.name_zh) : '還沒遇到'}">` : '<div class="dexsoon">…</div>'}<small>${on && st ? esc(st.name_zh) : '？？？'}</small></div>`; }).join('<span class="dexarrow" aria-hidden="true">›</span>');
+      return `<${on && st ? `button data-act="dex-st" data-id="${esc(f.id + ':' + n)}" aria-label="看${esc(st.name_zh)}的故事"` : 'div'} class="dexstage ${on ? '' : 'locked'}">${st && st.image_url ? `<img src="${esc(st.image_url.replace(/^\//, ''))}" alt="${on ? esc(st.name_zh) : '還沒遇到'}">` : '<div class="dexsoon">…</div>'}<small>${on && st ? esc(st.name_zh) : '？？？'}</small></${on && st ? 'button' : 'div'}>`; }).join('<span class="dexarrow" aria-hidden="true">›</span>');
     const finals = vs.length ? vs.map(v => { const n = DEX.seen[v.id] || 0;
       return `<button class="dexcard r-${v.rarity} ${n ? '' : 'locked'}" data-act="dex-v" data-id="${esc(v.id)}" aria-label="${n ? esc(v.name_zh) : '還沒遇到的' + RARITY_ZH[v.rarity] + '款'}"><span class="dexpic"><img src="${esc(v.image_url.replace(/^\//, ''))}" alt="" loading="lazy"></span><b>${n ? esc(v.name_zh) : '？？？'}</b><span class="dexr">${RARITY_ZH[v.rarity]}${n > 1 ? ' ×' + n : ''}</span>${n && v.attitude && S.att && S.att[v.attitude] ? `<span class="atttag sm">${esc(S.att[v.attitude].name_zh)}</span>` : ''}</button>`; }).join('')
       : '<div class="hint" style="grid-column:1/-1">這個家族的念獸還在路上，敬請期待。</div>';
@@ -1123,6 +1125,17 @@ routes.dex = async () => {
     <div style="height:16px"></div>
   </div>`;
 };
+function stageSheet(key) {
+  const st = S.stages[key]; if (!st) return; const f = S.families[st.family_id] || {};
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+    <div class="mon-big"><img src="${esc((st.image_url || '').replace(/^\//, ''))}" alt="" style="width:200px;height:200px;object-fit:contain"></div>
+    <h3 id="sheet-h">${esc(st.name_zh)}</h3><div class="hint" style="font-size:16px">${esc(f.name_zh || '')}家族 · 第 ${st.stage} 階段</div>
+    ${st.story ? `<p style="font-size:17px;text-align:left;line-height:1.7">${esc(st.story)}</p>` : ''}${st.try_text ? `<p style="font-size:17px;text-align:left"><b>試試看：</b>${esc(st.try_text)}</p>` : ''}
+    <button class="btn soft block" data-sheet="close">知道了</button></div>`;
+  document.body.appendChild(o); o.querySelector('[data-sheet=close]').focus();
+  o.addEventListener('click', ev => { if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
+}
 function dexSheet(id) {
   const v = S.variants[id]; if (!v) return;
   const n = (DEX && DEX.seen[id]) || 0; const f = S.families[v.family_id] || {};
@@ -1436,6 +1449,7 @@ function monSheet(id) {
     <div class="mon-big">${creatureImg(c, 200, { bare: true })}</div>
     <div class="namerow" id="namerow"><h3 id="sheet-h">${esc(i.name)}</h3><button class="link" data-m="rename" style="font-size:15px">${i.nick ? '改名字' : '取名字'}</button></div>
     <div class="hint" style="font-size:16px">${i.nick ? esc(i.species) + ' · ' : ''}${esc(i.fam.name_zh)}家族${c.is_partner ? ' · 我的夥伴' : ''}</div>
+    ${c.stage < 4 && stageOf(c) && stageOf(c).story ? `<p style="font-size:16px;text-align:left;line-height:1.7">${esc(stageOf(c).story)}</p>${stageOf(c).try_text ? `<p style="font-size:16px;text-align:left"><b>試試看：</b>${esc(stageOf(c).try_text)}</p>` : ''}` : ''}
     ${i.next ? `<div class="bar" style="height:14px"><i style="width:${i.next.pct}%"></i></div><p>再做 <b>${i.next.left} 分鐘${esc(famPractice(c.family_id))}</b>就會長大。</p>` : v ? `<p style="font-size:16px;text-align:left">${esc(v.story)}</p><p style="font-size:16px;text-align:left"><b>試試看：</b>${esc(v.try_text)}</p>` : ''}
     ${c.favorite ? '<div class="hint" style="font-size:14px">♥ 最愛的念獸不會被放回森林。</div>' : ''}
     <button class="btn block" data-m="breathe">跟${esc(i.name)}一起呼吸（1 分鐘）</button>
@@ -2266,6 +2280,7 @@ $app.addEventListener('click', async e => {
       const { error } = await sb.from('audio_tracks').delete().eq('id', b.dataset.id); if (error) toast(niceErr(error)); else { toast('刪除了'); render(); } break; }
     case 'bag': bagSheet(); break;
     case 'raisin': if (Date.now() - (window.__raisinDragged || 0) < 400) break; raisinSheet(); break;
+    case 'dex-st': stageSheet(b.dataset.id); break;
     case 'dex-v': dexSheet(b.dataset.id); break;
     case 'att-info': { const a = S.att[b.dataset.id]; const vs = Object.values(S.variants).filter(v => v.attitude === a.id && DEX && DEX.seen[v.id]);
       toast(`${a.name_zh}：${a.meaning}${vs.length ? '。你遇過：' + vs.map(v => v.name_zh).join('、') : ''}`); break; }
