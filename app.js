@@ -465,7 +465,6 @@ routes.done = () => {
     <div><h1 style="font-size:25px">練習完成</h1><div class="sub" style="font-size:14px">${esc(name)}${timed ? ' · 碼錶 ' + timed : ''}</div></div>
   </div>
   <form class="form" data-form="done">
-    ${D.over ? `<div class="overnote" role="note"><b>計時器多跑了 ${D.over - D.planned} 分鐘</b><span>可能鈴響後忘了按「結束」。先幫你記成設定的 ${D.planned} 分鐘，如果真的練比較久，用下面的 ＋ 調整就好。</span></div>` : ''}
     ${growHere.length ? `<div class="sandcard">${creatureImg(growHere[0], 56, { full: true, bare: true })}<div style="font-size:15px;line-height:1.5"><b>${growHere.map(c => esc(creatureInfo(c).name)).join('、')}會長大</b><br><span style="font-size:14px;color:var(--olive)">做${esc(t.name_zh)}，只會養${esc((S.families[t.family_id] || {}).name_zh || '')}家族的念獸</span></div></div>`
       : `<div class="sandcard"><img src="img/egg.png" alt=""><div style="font-size:14px;line-height:1.5"><b>蛋正在等你</b><br><span style="font-size:13px;color:var(--olive)">這次練習會放進「${esc(t.name_zh)}巢」孵蛋</span></div></div>`}
     <div class="between"><h2 style="margin:0;font-size:17px">實際練習時間</h2>${D.timedSec != null ? `<span class="hint">碼錶：${Math.max(1, Math.round(D.timedSec / 60))} 分鐘</span>` : ''}</div>
@@ -2336,7 +2335,6 @@ $app.addEventListener('click', async e => {
     case 'finish': {
       const sec = elapsed();
       D = { type: T.type, custom: T.custom, planned: T.off ? null : T.min, timedSec: sec, min: Math.max(1, Math.round(sec / 60)), note: '', vis: 'class', pre: T.pre || null }; T.pre = null;
-      if (D.planned && sec > (D.planned + 5) * 60) { D.over = D.min; D.min = D.planned; }
       store.set('pending', D); T.run = 'idle'; saveT(); keepAwake(false); go('#/done'); break;
     }
     case 'direct': {
@@ -2450,10 +2448,10 @@ $app.addEventListener('submit', async e => {
       await render(); document.getElementById('p-' + f.dataset.sid)?.scrollIntoView({ block: 'center' });
     } else if (kind === 'done') {
       if (D.type === 'custom' && !(D.custom || '').trim()) throw new Error('先幫自訂練習取個名字');
-      if (D.min > 120 && D.okLong !== D.min) {
+      if (D.min > 30 && D.okLong !== D.min) {
         f.querySelector('.longask')?.remove();
         const box = Object.assign(document.createElement('div'), { className: 'longask', role: 'alert' });
-        box.innerHTML = `<b>真的練了 ${D.min} 分鐘嗎？</b><span>練很久很棒，只是想確認不是打錯了 ♡</span><div class="row" style="gap:8px"><button type="button" class="btn" data-long="yes" style="flex:1;white-space:nowrap">沒錯，存起來</button><button type="button" class="btn soft" data-long="fix" style="flex:1">我改一下</button></div>`;
+        box.innerHTML = `<b>你真的練習了 ${D.min} 分鐘嗎？</b><span>練很久很棒，只是想確認計時器沒有忘了關 ♡</span><div class="row" style="gap:8px"><button type="button" class="btn" data-long="yes" style="flex:1;white-space:nowrap">沒錯，存起來</button><button type="button" class="btn soft" data-long="fix" style="flex:1">我改一下</button></div>`;
         f.querySelector('[type=submit]').before(box); box.scrollIntoView({ block: 'center', behavior: 'smooth' });
         box.addEventListener('click', ev => { const k = ev.target.closest('[data-long]'); if (!k) return;
           if (k.dataset.long === 'yes') { D.okLong = D.min; box.remove(); f.requestSubmit(); } else { box.remove(); document.getElementById('dmin')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } });
