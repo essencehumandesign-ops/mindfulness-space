@@ -490,6 +490,7 @@ routes.done = () => {
       <button type="button" class="chip ${D.vis === 'teacher' ? 'on' : ''}" aria-pressed="${D.vis === 'teacher'}" data-act="vis" data-v="teacher">只給老師看</button>
       <button type="button" class="chip ${D.vis === 'private' ? 'on' : ''}" aria-pressed="${D.vis === 'private'}" data-act="vis" data-v="private">只有自己</button>
     </div>
+    ${D.vis === 'class' && S.klass && !(S.klass.ends_on && S.klass.ends_on < todayTW()) ? `<label class="anonchk big"><input type="checkbox" data-act="alum" ${D.alum ? 'checked' : ''}>也分享給校友圈（結業的學長姐看得到）</label>` : ''}
     <div class="hint" style="font-size:16px">${D.vis === 'class' ? '時間和觀察會出現在「大家」，同學和老師都看得到。' : D.vis === 'teacher' ? '只有老師看得到這則紀錄，同學看不到。' : '只留在你自己的紀錄裡，老師和同學都看不到。念獸一樣會長大。'}</div>`}
     <button class="btn block" type="submit" style="margin-top:6px">儲存紀錄</button>
     <button class="link" type="button" data-act="discard" style="text-align:center">先不記錄</button>
@@ -1788,14 +1789,15 @@ function moodReportSheet(pid) {
       o.remove(); toast(r.dataset.r === 'worried' ? '謝謝你的關心，老師會去看 ♡' : '收到了，老師會去看'); return; }
     if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
 }
-async function moodView(seg, cid) {
-  const { data, error } = await sb.rpc('mood_feed', { p_class: cid }); if (error) throw error;
+async function moodView(seg, cid, alumni = false) {
+  const { data, error } = alumni ? await sb.rpc('alumni_mood_feed') : await sb.rpc('mood_feed', { p_class: cid }); if (error) throw error;
   const posts = Array.isArray(data) ? data : [];
-  const isT = S.profile.role === 'teacher';
+  const isT = !alumni && S.profile.role === 'teacher' && (S.teaching || []).some(c => c.id === cid);
+  const inClassNow = !alumni && S.klass && !(S.klass.ends_on && S.klass.ends_on < todayTW());
   const who = x => x.mine ? (x.anonymous ? '你（匿名）' : '你') : x.author ? esc(x.author) : '匿名的同學';
   const RR = { hurtful: '讓人不舒服', worried: '擔心這位同學', other: '其他' };
   const cards = posts.map(x => `<div class="card moodpost" id="m-${x.id}">
-      <div class="between"><span class="moodwho ${x.author && !x.anonymous ? '' : 'anon'}">${x.author_id && !x.anonymous ? avatar(x.author_id, x.author, 36) : '<span class="av anon">?</span>'}<b>${who(x)}</b></span><span class="hint" style="white-space:nowrap">${ago(x.created_at)}</span></div>
+      <div class="between"><span class="moodwho ${x.author && !x.anonymous ? '' : 'anon'}">${x.author_id && !x.anonymous ? avatar(x.author_id, x.author, 36) : '<span class="av anon">?</span>'}<b>${who(x)}</b>${alumni && x.current_student ? '<span class="atttag sm">正在上課的同學</span>' : ''}</span><span class="hint" style="white-space:nowrap">${ago(x.created_at)}</span></div>
       ${isT && x.reports && x.reports.length ? `<div class="moodflag"><b>有同學回報：${[...new Set(x.reports.map(r => RR[r.reason] || r.reason))].join('、')}</b><span>看一下內容。需要的話可以刪除，或在下面留言關心、提醒大家撥打求助專線。</span><button class="link" data-act="mood-ok" data-id="${x.id}">處理好了</button></div>` : ''}
       <div class="moodbody">${esc(x.body)}</div>
       ${x.comments.length ? `<div class="moodcs">${x.comments.map(c => `<div class="moodc"><b>${c.by_poster && x.anonymous && !c.author ? '分享的人' : who(c)}</b> ${esc(c.body)}${c.mine || isT ? ` <button class="link" data-act="mood-del" data-id="${c.id}" style="font-size:13px">刪除</button>` : ''}</div>`).join('')}</div>` : ''}
@@ -1804,16 +1806,17 @@ async function moodView(seg, cid) {
       <div class="moodacts">${!x.mine && !isT ? `<button class="link" data-act="mood-report" data-id="${x.id}" style="font-size:14px">回報</button>` : ''}${x.mine || isT ? `<button class="link" data-act="mood-del" data-id="${x.id}" style="font-size:14px">刪除這則</button>` : ''}</div>
     </div>`).join('');
   return `
-  <div class="band"><h1>心情分享</h1><div class="sub">今天發生了什麼？說給同學聽。</div></div>
+  <div class="band"><h1>${alumni ? '校友圈' : '心情分享'}</h1><div class="sub">${alumni ? '結業的學長姐，和想跟你們說說話的學弟妹。' : '今天發生了什麼？說給同學聽。'}</div></div>
   <div class="sec">
     ${seg}
     ${isT ? '<div class="hint" style="font-size:16px">你是這班的老師：可以發文、留言、刪除，或處理同學的回報。選匿名的人是誰，老師也看不到。</div>' : ''}
-    ${`<form class="card moodnew" data-form="mood">
+    ${`<form class="card moodnew" data-form="mood" data-alumni="${alumni ? 1 : ''}">
       <b style="font-size:18px">寫下今天的一件事</b>
       <textarea class="input" name="body" maxlength="500" rows="3" placeholder="例如：今天塞車快遲到，但在車上做了三次呼吸，心慢慢靜下來。" style="font-size:17px"></textarea>
       <div class="anonseg" role="radiogroup" aria-label="要不要讓大家知道是你">
         <label><input type="radio" name="anon" value="1" checked><span>匿名分享</span></label>
         <label><input type="radio" name="anon" value=""><span>顯示我的名字</span></label></div>
+      ${inClassNow ? '<label class="anonchk big"><input type="checkbox" name="alum">也分享給校友圈（結業的學長姐看得到）</label>' : ''}
       <div class="hint" style="font-size:15px">選匿名，同學和老師在 App 裡都看不到是你。每一則留言也可以自己選要不要匿名。看到讓人不舒服、或讓你擔心的內容，可以按「回報」，老師會去看。</div>
       <button class="btn block">分享</button>
       <a class="helpmini" href="#/help">很難受的時候，看這裡 ›</a>
@@ -1823,6 +1826,10 @@ async function moodView(seg, cid) {
   </div>`;
 }
 async function alumniView(seg) {
+  const sub = qs().get('s') || '';
+  const subseg = `<div class="segtabs sub"><a href="#/group?v=alumni" class="${sub ? '' : 'on'}">練習</a><a href="#/group?v=alumni&s=mood" class="${sub === 'mood' ? 'on' : ''}">心情</a></div>`;
+  if (sub === 'mood') return (await moodView(seg + subseg, null, true));
+  seg = seg + subseg;
   const [f, n] = await Promise.all([sb.rpc('alumni_feed', { p_limit: 40 }), sb.rpc('alumni_count')]);
   if (f.error) throw f.error;
   const rows = Array.isArray(f.data) ? f.data : [];
@@ -1832,7 +1839,7 @@ async function alumniView(seg) {
   const me = S.session.user.id;
   const cards = rows.map(x => { const rs = reacts.filter(r => r.session_id === x.id); const cs = comms.filter(c => c.session_id === x.id);
     return `<div class="card" id="p-${x.id}">
-      <div class="between"><span class="postwho">${avatar(x.user_id, x.nickname, 40)}<span style="font-size:15px"><b>${esc(x.nickname)}</b> · ${esc(x.custom_name || typeName(x.practice_type))} ${x.actual_min} 分鐘${x.class_name ? `<br><span class="hint" style="font-size:13px">${esc(x.class_name)}</span>` : ''}</span></span><span class="hint" style="white-space:nowrap">${ago(x.created_at)}</span></div>
+      <div class="between"><span class="postwho">${avatar(x.user_id, x.nickname, 40)}<span style="font-size:15px"><b>${esc(x.nickname)}</b> · ${esc(x.custom_name || typeName(x.practice_type))} ${x.actual_min} 分鐘${x.class_name ? `<br><span class="hint" style="font-size:13px">${esc(x.class_name)}</span>` : ''}${x.current_student ? ' <span class="atttag sm">正在上課的同學</span>' : ''}</span></span><span class="hint" style="white-space:nowrap">${ago(x.created_at)}</span></div>
       ${x.note ? `<div style="font-size:15px;line-height:1.6;margin-top:6px">${esc(x.note)}</div>` : ''}
       ${x.attitude && S.att && S.att[x.attitude] ? `<div style="margin-top:6px"><span class="atttag sm">${esc(S.att[x.attitude].name_zh)}</span></div>` : ''}
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">${STICKERS.map(k => { const c = rs.filter(r => r.sticker === k).length; const mine = rs.some(r => r.sticker === k && r.user_id === me); return `<button class="stk ${mine ? 'on' : ''}" aria-pressed="${mine}" data-act="react" data-sid="${x.id}" data-k="${k}">${k}${c ? ' ' + c : ''}</button>`; }).join('')}</div>
@@ -2339,6 +2346,7 @@ $app.addEventListener('click', async e => {
     case 'dplus': D.min = Math.min(600, D.min + 1); store.set('pending', D); document.getElementById('dmin').textContent = D.min; break;
     case 'vis': D.vis = b.dataset.v; store.set('pending', D); rerender(); break;
     case 'post': D.post = D.post === +b.dataset.v ? null : +b.dataset.v; store.set('pending', D); rerender(); break;
+    case 'alum': D.alum = b.checked; store.set('pending', D); break;
     case 'attpick': D.att = D.att === b.dataset.v ? null : b.dataset.v; store.set('pending', D); rerender(); break;
     case 'discard': if (confirm('這次練習先不記錄？')) { D = null; store.set('pending', null); go('#/today'); } break;
     case 'partner': {
@@ -2382,7 +2390,7 @@ $app.addEventListener('submit', async e => {
       await loadMe(); toast('歡迎！籃子裡有 3 顆蛋等你孵'); go('#/today');
     } else if (kind === 'mood') {
       const body = String(fd.get('body') || '').trim(); if (!body) throw new Error('寫一點點就好');
-      const { error } = await sb.rpc('add_mood_post', { p_body: body, p_anonymous: fd.get('anon') === '1' }); if (error) throw error;
+      const { error } = await sb.rpc('add_mood_post', { p_body: body, p_anonymous: fd.get('anon') === '1', p_alumni: !!f.dataset.alumni || !!fd.get('alum') }); if (error) throw error;
       toast('分享出去了 ♡'); await render();
     } else if (kind === 'moodc') {
       const body = String(fd.get('body') || '').trim(); if (!body) return;
@@ -2454,7 +2462,7 @@ $app.addEventListener('submit', async e => {
         p_note: D.note || null, p_visibility: isSolo() ? 'private' : D.vis, p_class: S.member ? S.member.class_id : null
       });
       if (error) throw error;
-      if ((D.att || D.pre || D.post) && data && data.session_id) await sb.rpc('set_session_extras', { p_session: data.session_id, p_attitude: D.att || null, p_pre: D.pre || null, p_post: D.post || null });
+      if ((D.att || D.pre || D.post || (D.alum && D.vis === 'class')) && data && data.session_id) await sb.rpc('set_session_extras', { p_session: data.session_id, p_attitude: D.att || null, p_pre: D.pre || null, p_post: D.post || null, p_alumni: D.alum && D.vis === 'class' ? true : null });
       S.lastAtt = D.att || null;
       S.lastType = D.type; D = null; store.set('pending', null);
       S.lastResult = data; await loadGame(); go('#/result');

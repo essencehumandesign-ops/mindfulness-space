@@ -748,3 +748,4 @@ body[data-fz=xl] #app, body[data-fz=xl] .sheet, body[data-fz=xl] nav.tabs, body[
 .anonseg span{display:flex;align-items:center;justify-content:center;min-height:48px;border:1px solid var(--line);border-radius:12px;font-size:16px;background:#fff;cursor:pointer}
 .anonseg input:checked + span{background:var(--teal-d);color:#fff;border-color:var(--teal-d);font-weight:700}
 .anonseg input:focus-visible + span{outline:2px solid var(--teal-d);outline-offset:2px}
+.segtabs.sub{background:#f1ede2;margin-top:-4px}.segtabs.sub a{color:#7a5a1a;padding:8px 0;font-size:15px}
