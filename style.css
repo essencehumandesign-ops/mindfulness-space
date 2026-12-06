@@ -739,3 +739,6 @@ body[data-fz=xl] #app, body[data-fz=xl] .sheet, body[data-fz=xl] nav.tabs, body[
 .moodcs{display:flex;flex-direction:column;gap:4px}
 .moodc{font-size:15px;line-height:1.55;background:var(--bg);border-radius:10px;padding:7px 10px}
 .moodform{display:flex;gap:6px;align-items:center}
+.moodacts{display:flex;justify-content:flex-end;gap:16px}
+.moodflag{display:flex;flex-direction:column;gap:4px;background:#fdecea;border:1px solid #f3c6c0;border-radius:12px;padding:10px 12px}
+.moodflag b{font-size:16px;color:#8a2e22}.moodflag span{font-size:14px;color:var(--ink2)}.moodflag .link{align-self:flex-start;font-size:14px}
