@@ -754,3 +754,5 @@ body[data-fz=xl] #app, body[data-fz=xl] .sheet, body[data-fz=xl] nav.tabs, body[
 button.dexstage{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}
 .intentline.later{opacity:.75;font-size:15px}
 .alumrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding-top:10px;border-top:1px dashed #d9d3c2;font-size:15px}
+.alumfilter{display:flex;gap:8px;margin:2px 0 4px}.alumfilter .chip{text-decoration:none}
+.alumfilter .chip{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px}

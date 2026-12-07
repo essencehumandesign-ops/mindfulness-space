@@ -74,6 +74,7 @@ async function loadMe() {
   S.profile = p.data;
   const mem = (m.data || []).filter(x => x.classes).sort((a, b) => String(b.classes.starts_on).localeCompare(String(a.classes.starts_on)));
   S.member = mem[0] || null; S.klass = S.member ? S.member.classes : null;
+  S.myClassIds = mem.map(x => x.class_id);
   S.alumni = mem.some(x => x.classes.alumni_open && x.classes.ends_on && x.classes.ends_on < todayTW());
   S.teaching = c.data || [];
 }
@@ -518,7 +519,7 @@ routes.done = () => {
       <button type="button" class="chip ${D.vis === 'teacher' ? 'on' : ''}" aria-pressed="${D.vis === 'teacher'}" data-act="vis" data-v="teacher">只給老師看</button>
       <button type="button" class="chip ${D.vis === 'private' ? 'on' : ''}" aria-pressed="${D.vis === 'private'}" data-act="vis" data-v="private">只有自己</button>
     </div>
-    
+    ${S.alumni && D.vis === 'class' ? `<label class="anonchk big"><input type="checkbox" data-act="alum" ${D.alum ? 'checked' : ''}>也分享到校友圈（所有結業的學長姐都看得到）</label>` : ''}
     <div class="hint" style="font-size:16px">${D.vis === 'class' ? '時間和觀察會出現在「大家」，同學和老師都看得到。' : D.vis === 'teacher' ? '只有老師看得到這則紀錄，同學看不到。' : '只留在你自己的紀錄裡，老師和同學都看不到。念獸一樣會長大。'}</div>`}
     <button class="btn block" type="submit" style="margin-top:6px">儲存紀錄</button>
     <button class="link" type="button" data-act="discard" style="text-align:center">先不記錄</button>
@@ -1832,7 +1833,7 @@ function moodReportSheet(pid) {
 }
 async function moodView(seg, cid, alumni = false) {
   const { data, error } = alumni ? await sb.rpc('alumni_mood_feed') : await sb.rpc('mood_feed', { p_class: cid }); if (error) throw error;
-  const posts = Array.isArray(data) ? data : [];
+  const posts = (Array.isArray(data) ? data : []).filter(x => !(alumni && qs().get('f') === 'mine') || (S.myClassIds || []).includes(x.class_id));
   const isT = !alumni && S.profile.role === 'teacher' && (S.teaching || []).some(c => c.id === cid);
   const inClassNow = !alumni && S.klass && !(S.klass.ends_on && S.klass.ends_on < todayTW());
   const who = x => x.mine ? (x.anonymous ? '你（匿名）' : '你') : x.author ? esc(x.author) : '匿名的同學';
@@ -1857,6 +1858,8 @@ async function moodView(seg, cid, alumni = false) {
       <div class="anonseg" role="radiogroup" aria-label="要不要讓大家知道是你">
         <label><input type="radio" name="anon" value="1" checked><span>匿名分享</span></label>
         <label><input type="radio" name="anon" value=""><span>顯示我的名字</span></label></div>
+      ${!alumni && S.alumni ? '<label class="anonchk big"><input type="checkbox" name="alum">也分享到校友圈（所有結業的學長姐都看得到）</label>' : ''}
+      ${alumni ? '<div class="hint" style="font-size:15px">在這裡寫的，所有結業的學長姐都看得到，也會出現在你們班的心情分享。</div>' : ''}
       <div class="hint" style="font-size:15px">選匿名，同學和老師在 App 裡都看不到是你。每一則留言也可以自己選要不要匿名。看到讓人不舒服、或讓你擔心的內容，可以按「回報」，老師會去看。</div>
       <button class="btn block">分享</button>
       <a class="helpmini" href="#/help">很難受的時候，看這裡 ›</a>
@@ -1867,12 +1870,15 @@ async function moodView(seg, cid, alumni = false) {
 }
 async function alumniView(seg) {
   const sub = qs().get('s') || '';
-  const subseg = `<div class="segtabs sub"><a href="#/group?v=alumni" class="${sub ? '' : 'on'}">練習</a><a href="#/group?v=alumni&s=mood" class="${sub === 'mood' ? 'on' : ''}">心情</a></div>`;
+  const fm = qs().get('f') === 'mine', base = '#/group?v=alumni' + (sub ? '&s=' + sub : '');
+  const subseg = `<div class="segtabs sub"><a href="#/group?v=alumni${fm ? '&f=mine' : ''}" class="${sub ? '' : 'on'}">練習</a><a href="#/group?v=alumni&s=mood${fm ? '&f=mine' : ''}" class="${sub === 'mood' ? 'on' : ''}">心情</a></div>
+    <div class="alumfilter" role="group" aria-label="要看哪些人"><a href="${base}" class="chip ${fm ? '' : 'on'}" aria-pressed="${!fm}">全部校友</a><a href="${base}&f=mine" class="chip ${fm ? 'on' : ''}" aria-pressed="${fm}">只看我們班</a></div>`;
   if (sub === 'mood') return (await moodView(seg + subseg, null, true));
   seg = seg + subseg;
   const [f, n] = await Promise.all([sb.rpc('alumni_feed', { p_limit: 40 }), sb.rpc('alumni_count')]);
   if (f.error) throw f.error;
-  const rows = Array.isArray(f.data) ? f.data : [];
+  const mineOnly = qs().get('f') === 'mine';
+  const rows = (Array.isArray(f.data) ? f.data : []).filter(x => !mineOnly || (S.myClassIds || []).includes(x.class_id));
   for (const x of rows) { memberName[x.user_id] = x.nickname; if (x.family_id && x.user_id !== S.session.user.id) AV[x.user_id] = { family_id: x.family_id, stage: x.stage, variant_id: x.variant_id }; }
   const ids = rows.map(x => x.id); let reacts = [], comms = [];
   if (ids.length) { const [r, c] = await Promise.all([sb.from('reactions').select('*').in('session_id', ids), sb.from('comments').select('*').in('session_id', ids).order('created_at')]); reacts = r.data || []; comms = c.data || []; }
@@ -1891,7 +1897,7 @@ async function alumniView(seg) {
     <div class="sub" style="font-size:14px">八週結束了，練習還在繼續。這裡只有結業的學員看得到。</div></div>
   <div class="sec">
     ${seg}
-    ${hint('alumni', '結業後，你選「分享給大家」的練習會出現在校友圈，所有屆的校友都看得到。不想分享的，練習完選「只給老師看」或「只有自己」。')}
+    ${hint('alumni', '練習完選「分享給大家」，再勾「也分享到校友圈」，所有屆的校友就看得到。沒有勾的，只有你們班的同學看得到。上面可以切換「全部校友」或「只看我們班」。')}
     ${cards || '<div class="empty">校友圈還很安靜。分享一則練習，當第一個吧！</div>'}
     <div style="height:16px"></div>
   </div>`;
@@ -2506,7 +2512,7 @@ $app.addEventListener('submit', async e => {
         p_note: D.note || null, p_visibility: isSolo() ? 'private' : D.vis, p_class: S.member ? S.member.class_id : null
       });
       if (error) throw error;
-      if ((D.att || D.pre || D.post) && data && data.session_id) await sb.rpc('set_session_extras', { p_session: data.session_id, p_attitude: D.att || null, p_pre: D.pre || null, p_post: D.post || null, p_alumni: null });
+      if ((D.att || D.pre || D.post || (S.alumni && D.alum && D.vis === 'class')) && data && data.session_id) await sb.rpc('set_session_extras', { p_session: data.session_id, p_attitude: D.att || null, p_pre: D.pre || null, p_post: D.post || null, p_alumni: S.alumni && D.alum && D.vis === 'class' ? true : null });
       S.lastAtt = D.att || null;
       S.lastType = D.type; D = null; store.set('pending', null);
       S.lastResult = data; await loadGame(); go('#/result');
