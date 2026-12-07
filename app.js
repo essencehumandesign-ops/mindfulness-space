@@ -374,14 +374,23 @@ function viewLogin() {
 }
 
 // ---------- join a class ----------
-routes.join = () => `
+routes.join = () => S.member ? `
+  <div class="band"><div class="toprow"><a class="pill" href="#/me" style="padding:0 14px">‹ 我的</a></div><h1>加入另一個班級</h1><div class="sub">報名了新的課程？輸入老師給的班級代碼。</div></div>
+  <form class="form" data-form="join">
+    <label class="lab" for="code">新班級的代碼</label>
+    <input class="input code" id="code" name="code" autocomplete="off" autocapitalize="characters" maxlength="10" required>
+    <label class="lab" for="nick">在新班上的稱呼</label>
+    <input class="input" id="nick" name="nick" maxlength="20" value="${esc((S.member && S.member.nickname) || S.profile.display_name || '')}" required>
+    <div class="card hint" style="font-size:16px;color:var(--ink2)">你的念獸、蛋和所有練習紀錄都會留著。<br>同時在上好幾個班的話，你的練習和分享會出現在每一班。</div>
+    <button class="btn block" type="submit">加入這個班級</button>
+  </form>` : `
   <div class="band center"><img class="logo big" src="img/logo.png" alt="mindfulness space 正念空間"><h1>歡迎來到八週正念課程</h1><div class="sub">輸入老師給的班級代碼，和同學一起練習。</div></div>
   <form class="form" data-form="join">
     <label class="lab" for="code">班級代碼</label>
     <input class="input code" id="code" name="code" autocomplete="off" autocapitalize="characters" maxlength="10" required>
     <label class="lab" for="nick">在班上的稱呼</label>
     <input class="input" id="nick" name="nick" maxlength="20" value="${esc(S.profile.display_name || '')}" required>
-    <div class="card hint" style="color:var(--ink2)"><b style="color:var(--ink)">誰看得到我的練習？</b><br>上課期間，只有同班同學和老師看得到。<br>結業後，你會加入校友圈，和所有結業學員一起練習。<br>每一筆紀錄，你都可以選擇「只給老師看」。</div>
+    <div class="card hint" style="color:var(--ink2)"><b style="color:var(--ink)">誰看得到我的練習？</b><br>上課期間，只有同班同學和老師看得到。<br>每一筆紀錄，你都可以選擇「只給老師看」或「只有自己」。</div>
     <button class="btn block" type="submit">加入班級</button>
     <div class="between"><button class="link" type="button" data-act="logout">登出</button>${S.profile.role === 'teacher' ? '<a class="link" href="#/teacher">老師後台</a>' : '<a class="link" href="#/teacher-key">我是老師</a>'}</div>
   </form>
