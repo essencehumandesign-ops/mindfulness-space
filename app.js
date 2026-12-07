@@ -2290,7 +2290,7 @@ function teacherHeader(tab, extra = '') {
   return `<div class="band">
     <div class="toprow"><img class="logo" src="img/logo.png" alt="正念空間">${S.member ? '<a class="pill" href="#/today" style="padding:0 14px">我的練習 ›</a>' : '<button class="pill" data-act="logout" style="padding:0 14px">登出</button>'}</div>
     <h1>老師後台</h1>
-    ${S.teaching.length > 1 ? `<select class="input tsel" data-act-change="tc" aria-label="選擇班級">${S.teaching.map(c => `<option value="${c.id}" ${c.id === cid ? 'selected' : ''}>${esc(c.name)}（${esc(c.code)}）</option>`).join('')}</select>` : cls ? `<div class="sub">${esc(cls.name)} · 班級代碼 <b style="letter-spacing:.12em">${esc(cls.code)}</b></div>` : ''}
+    ${S.teaching.length > 1 ? `<label class="tsellab" for="tsel">現在看的班級</label><select class="input tsel" id="tsel" data-act-change="tc" aria-label="選擇班級">${S.teaching.map(c => `<option value="${c.id}" ${c.id === cid ? 'selected' : ''}>${esc(c.name)}（${esc(c.code)}）</option>`).join('')}</select>` : cls ? `<div class="sub">${esc(cls.name)} · 班級代碼 <b style="letter-spacing:.12em">${esc(cls.code)}</b></div>` : ''}
     <div class="ttabs">${tabs.map(([k, l]) => `<a href="#/teacher?tab=${k}" class="${tab === k ? 'on' : ''}" ${tab === k ? 'aria-current="page"' : ''}>${l}${extra && k === 'inbox' ? extra : ''}</a>`).join('')}</div>
   </div>`;
 }
@@ -2357,13 +2357,16 @@ routes.teacher = async () => {
   for (const x of ss.data || []) { const o = st[x.user_id] = st[x.user_id] || { wk: 0, days: new Set(), last: '' , total: 0 };
     o.total += x.actual_min; if (x.practiced_on >= ws0) { o.wk += x.actual_min; o.days.add(x.practiced_on); } if (x.practiced_on > o.last) o.last = x.practiced_on; }
   const mems = (mem.data || []).filter(m => m.user_id !== S.session.user.id);
+  const others = S.teaching.filter(c => c.id !== cid);
+  const oq = others.length && mems.length ? await sb.from('class_members').select('user_id,class_id').in('class_id', others.map(c => c.id)).in('user_id', mems.map(m => m.user_id)) : { data: [] };
+  const alsoIn = {}; for (const x of oq.data || []) (alsoIn[x.user_id] = alsoIn[x.user_id] || []).push((others.find(c => c.id === x.class_id) || {}).name);
   const weekTotal = mems.reduce((a, m) => a + ((st[m.user_id] || {}).wk || 0), 0);
   const todayN = mems.filter(m => (st[m.user_id] || {}).last === t).length;
   const lastTxt = d => { if (!d) return '還沒練習'; const n = Math.round((new Date(t) - new Date(d)) / 864e5); return n === 0 ? '今天' : n === 1 ? '昨天' : n + ' 天前'; };
   const rows = mems.map(m => { const o = st[m.user_id] || { wk: 0, days: new Set(), last: '' }; const quiet = !o.last || (new Date(t) - new Date(o.last)) / 864e5 >= 4;
     return { m, o, quiet, html: `<a class="trow" href="#/tstudent?id=${m.user_id}">
       ${avatar(m.user_id, m.nickname, 44, o.last === t)}
-      <span class="trow-main"><b>${esc(m.nickname || '同學')}</b><span class="hint">本週 ${o.wk} 分鐘 · 練了 ${o.days.size} 天</span></span>
+      <span class="trow-main"><b>${esc(m.nickname || '同學')}</b><span class="hint">本週 ${o.wk} 分鐘 · 練了 ${o.days.size} 天</span>${alsoIn[m.user_id] ? `<span class="alsoin">也在：${alsoIn[m.user_id].map(esc).join('、')}</span>` : ''}</span>
       <span class="trow-side"><span class="hint ${quiet ? 'warn' : ''}">${lastTxt(o.last)}</span>${unread[m.user_id] ? `<span class="dot">${unread[m.user_id]}</span>` : ''}</span></a>` }; })
     .sort((a, b) => (unread[b.m.user_id] || 0) - (unread[a.m.user_id] || 0) || (b.quiet - a.quiet));
   return head + `<div class="sec">
@@ -2430,12 +2433,20 @@ routes.tstudent = async () => {
     sb.from('messages').select('*').eq('class_id', cid).eq('student_id', sid).order('created_at')]);
   const name = (mem.data && mem.data.nickname) || '同學';
   await loadAvatars(cid);
+  const myIds = S.teaching.map(c => c.id);
+  const inQ = myIds.length ? await sb.from('class_members').select('class_id').eq('user_id', sid).in('class_id', myIds) : { data: [] };
+  const inCls = S.teaching.filter(c => (inQ.data || []).some(x => x.class_id === c.id));
+  const stOf = c => c.ends_on && c.ends_on < todayTW() ? '已結業' : (c.starts_on && c.starts_on > todayTW() ? '還沒開課' : '上課中');
+  const clsLine = `<div class="stuclasses"><span>${esc(name)}的班級：</span>${inCls.map(c => c.id === cid
+      ? `<span class="chip on" aria-current="true">${esc(c.name)} · ${stOf(c)}</span>`
+      : `<button class="chip" data-act="tc-go" data-id="${c.id}" data-sid="${sid}">${esc(c.name)} · ${stOf(c)}</button>`).join('')}</div>
+    ${inCls.length > 1 ? '<div class="hint" style="font-size:14px;color:#fff;opacity:.85;margin-top:4px">分鐘數和練習會算進每一班的上課期間。點別的班可以切換。</div>' : ''}`;
   const unreadN = (ms.data || []).filter(m => m.sender_id !== me && !m.read_at).length;
   const t = todayTW(), ws0 = weekStart(t);
   const allMin = await sb.rpc('teacher_minutes', { p_class: cid, p_user: sid });
   const wk = (allMin.data || ss.data || []).filter(x => x.practiced_on >= ws0);
   const head = `<div class="band"><div class="toprow"><a class="pill" href="#/teacher?tab=students" style="padding:0 14px">‹ 學生</a></div>
-    <h1 class="who">${avatar(sid, name, 52)}${esc(name)}</h1><div class="sub" style="font-size:14px">本週 ${wk.reduce((a, x) => a + x.actual_min, 0)} 分鐘 · 練了 ${new Set(wk.map(x => x.practiced_on)).size} 天 · 總共 ${(allMin.data || ss.data || []).length} 次練習${allMin.data && allMin.data.length > (ss.data || []).filter(x => x.class_id === cid).length ? `<br>其中 ${allMin.data.length - (ss.data || []).filter(x => x.class_id === cid).length} 次學生選了「只有自己」，只算時間，看不到內容` : ''}</div>
+    <h1 class="who">${avatar(sid, name, 52)}${esc(name)}</h1>${clsLine}<div class="sub" style="font-size:14px">本週 ${wk.reduce((a, x) => a + x.actual_min, 0)} 分鐘 · 練了 ${new Set(wk.map(x => x.practiced_on)).size} 天 · 總共 ${(allMin.data || ss.data || []).length} 次練習${allMin.data && allMin.data.length > (ss.data || []).filter(x => x.class_id === cid).length ? `<br>其中 ${allMin.data.length - (ss.data || []).filter(x => x.class_id === cid).length} 次學生選了「只有自己」，只算時間，看不到內容` : ''}</div>
     <div class="ttabs">${[['log', '練習'], ['ws', '學習單'], ['chat', '對話']].map(([k, l]) => `<a href="#/tstudent?id=${sid}&tab=${k}" class="${tab === k ? 'on' : ''}">${l}${k === 'chat' && unreadN ? ` <span class="dot">${unreadN}</span>` : ''}</a>`).join('')}</div></div>`;
   if (tab === 'chat') {
     const att = await attachMap(ms.data || []);
@@ -2576,6 +2587,7 @@ $app.addEventListener('click', async e => {
     case 'otp-back': loginEmail = ''; loginMsg = ''; show(viewLogin()); break;
     case 'otp-again': { b.disabled = true; try { await sendCode(loginEmail); toast('驗證碼又寄了一次'); } catch (e) { toast(niceErr(e)); } b.disabled = false; break; }
     case 'logout': await sb.auth.signOut(); break;
+    case 'tc-go': store.set('tc', b.dataset.id); go('#/tstudent?id=' + b.dataset.sid); render(); break;
     case 'roster-del': { const { error } = await sb.rpc('roster_remove', { p_class: b.dataset.cid, p_email: b.dataset.em }); if (error) toast(niceErr(error)); else render(); break; }
     case 'alum-all': alumAllSheet(); break;
     case 'alum-seat': alumSeatSheet(Number(b.dataset.i)); break;

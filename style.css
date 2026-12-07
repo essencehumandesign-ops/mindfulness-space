@@ -791,3 +791,9 @@ button.dexstage{background:none;border:0;padding:0;font:inherit;color:inherit;cu
 .rrow{min-height:52px;border-bottom:1px solid var(--line);gap:8px}.rrow:last-child{border-bottom:0}
 .rmail{font-size:15px;word-break:break-all}.rrow small{color:var(--ink2);font-size:14px}
 .ordiv{display:flex;align-items:center;gap:10px;color:var(--ink2);font-size:15px;margin:6px 0}.ordiv::before,.ordiv::after{content:"";flex:1;height:1px;background:var(--line)}
+.stuclasses{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;font-size:15px;color:#fff}
+.stuclasses .chip{min-height:36px;font-size:15px}
+.tsellab{display:block;font-size:14px;color:#fff;opacity:.9;margin:6px 0 4px}
+.alsoin{display:block;font-size:13px;color:var(--teal-d,#4f706e);margin-top:2px}
+.stuclasses button.chip{background:transparent;color:#fff;border-color:rgba(255,255,255,.7)}
+.stuclasses .chip{display:inline-flex;align-items:center}
