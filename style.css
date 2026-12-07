@@ -762,3 +762,6 @@ button.dexstage{background:none;border:0;padding:0;font:inherit;color:inherit;cu
 .remform{display:flex;flex-direction:column;gap:12px}.remform hr{border:0;border-top:1px dashed #d9d3c2;margin:4px 0}.remform[aria-disabled=true]{opacity:.55}
 .swrow{display:flex;align-items:flex-start;gap:12px;justify-content:space-between}.swrow span{display:flex;flex-direction:column;gap:3px;font-size:17px}.swrow small{font-size:14px;color:var(--ink2,#5b6360);line-height:1.5}.swrow input{width:28px;height:28px;flex:none;margin-top:2px;accent-color:#577b79}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:15px;color:var(--ink2,#5b6360)}
+
+.alumbanner{margin:0 0 12px;border-radius:18px;overflow:hidden;aspect-ratio:3/1;background:#f1f0e2}
+.alumbanner img{width:100%;height:100%;object-fit:cover;display:block}

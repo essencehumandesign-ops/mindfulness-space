@@ -1965,7 +1965,7 @@ async function moodView(seg, cid, alumni = false) {
 async function alumniView(seg) {
   const sub = qs().get('s') || '';
   const fm = qs().get('f') === 'mine', base = '#/group?v=alumni' + (sub ? '&s=' + sub : '');
-  const subseg = `<div class="segtabs sub"><a href="#/group?v=alumni${fm ? '&f=mine' : ''}" class="${sub ? '' : 'on'}">練習</a><a href="#/group?v=alumni&s=mood${fm ? '&f=mine' : ''}" class="${sub === 'mood' ? 'on' : ''}">心情</a></div>
+  const subseg = `<div class="alumbanner"><img src="img/alumni-tree.jpg" alt="山丘上的老樹下，一圈坐墊等大家回來一起坐"></div><div class="segtabs sub"><a href="#/group?v=alumni${fm ? '&f=mine' : ''}" class="${sub ? '' : 'on'}">練習</a><a href="#/group?v=alumni&s=mood${fm ? '&f=mine' : ''}" class="${sub === 'mood' ? 'on' : ''}">心情</a></div>
     <div class="alumfilter" role="group" aria-label="要看哪些人"><a href="${base}" class="chip ${fm ? '' : 'on'}" aria-pressed="${!fm}">全部校友</a><a href="${base}&f=mine" class="chip ${fm ? 'on' : ''}" aria-pressed="${fm}">只看我們班</a></div>`;
   if (sub === 'mood') return (await moodView(seg + subseg, null, true));
   seg = seg + subseg;
