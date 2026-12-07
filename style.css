@@ -801,3 +801,7 @@ button.dexstage{background:none;border:0;padding:0;font:inherit;color:inherit;cu
 .codebig{font-size:18px;letter-spacing:.12em;color:var(--ink)}
 .steps3{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 6px}.steps3 span{font-size:14px;padding:4px 10px;border-radius:999px;background:var(--mist);color:var(--ink2)}.steps3 span.on{background:var(--teal-d);color:#fff}
 .rostertop{display:flex;flex-direction:column;gap:2px;border-left:4px solid var(--teal-d)}
+.lockbtn{position:absolute;top:16px;left:16px;display:flex;align-items:center;gap:4px;min-height:44px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:0 14px;font-size:18px;cursor:pointer}
+.lockbtn span{font-size:14px;font-weight:700;color:var(--ink2)}.lockbtn.on{background:#eef2f1;border-color:var(--line2)}
+a.treemorebtn{display:flex;align-items:center;justify-content:center;text-decoration:none;text-align:center;padding:0 12px}
+.relwarn{display:flex;flex-direction:column;gap:4px;text-align:left;font-size:16px;line-height:1.6;background:#fdf3dc;border:1px solid #efd9a6;border-radius:14px;padding:12px 14px}.relwarn b{color:#8a5a14}

@@ -709,7 +709,7 @@ routes.companion = async () => {
       return `<button class="nrow ${e ? 'on' : ''}" data-act="nest" data-id="${t.id}"><b>${esc(t.name_zh)}巢</b><span class="hint">孵出${esc(fam.name_zh || '')}</span><span class="nrow-v">${e ? Math.floor(e.progress_min) + '／40' : S.nestOpen && S.nestOpen[t.id] === false ? '長大中' : basket.length ? '可放蛋' : '空'}</span></button>`; }).join('')}</div>
     <div class="hint">籃子裡還有 <b>${basket.length}</b> 顆蛋${basket.some(e => e.golden) ? '（含金蛋）' : ''}。${basket.length ? '' : '完成任務、或每練習 2 天，就會拿到新的蛋。'}</div>
     ${await tasksHTML()}
-    <div class="dexlinks"><a class="dexlink" href="#/dex"><b>念獸圖鑑</b><span>看你遇到過的念獸和牠們的故事</span></a>${isSolo() ? '' : '<a class="dexlink forest" href="#/forest"><b>班級森林</b><span>同學放回森林的念獸和留言</span></a>'}</div>
+    <div class="dexlinks"><a class="dexlink" href="#/dex"><b>念獸圖鑑</b><span>看你遇到過的念獸和牠們的故事</span></a>${S.alumni ? '<a class="dexlink forest" href="#/forest"><b>老樹下的森林</b><span>校友們放回森林的念獸和留言</span></a>' : ''}</div>
     <div style="height:12px"></div>
   </div>`;
 };
@@ -1332,26 +1332,20 @@ function dexSheet(id) {
   o.addEventListener('click', ev => { if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
 }
 
-// ---------- 班級森林 ----------
+// ---------- 老樹下的森林（只有校友）----------
 routes.forest = async () => {
-  const cid = S.klass ? S.klass.id : (S.teaching[0] || {}).id;
-  if (!cid) return `<div class="band"><div class="toprow"><a class="pill" href="#/companion" style="padding:0 14px">‹ 我的念獸</a></div><h1>班級森林</h1></div><div class="sec"><div class="empty">加入班級之後，就能看到班上的森林。</div></div>`;
-  const [cr, mem] = await Promise.all([
-    sb.from('creatures').select('id,user_id,family_id,stage,variant_id,nickname,release_message,released_at').eq('location', 'forest').eq('forest_class_id', cid).order('released_at', { ascending: false }),
-    sb.from('class_members').select('user_id,nickname').eq('class_id', cid)]);
-  if (cr.error) throw cr.error;
-  const who = Object.fromEntries((mem.data || []).map(m => [m.user_id, m.nickname]));
-  const me = S.session.user.id;
-  const list = cr.data || [];
+  if (!S.alumni) return go('#/companion');
+  const { data, error } = await sb.rpc('alumni_forest'); if (error) throw error;
+  const list = Array.isArray(data) ? data : [];
   const cards = list.map((c, k) => { const i = creatureInfo(c);
     return `<article class="fcard" style="--d:${(k % 5) * .7}s"><div class="fpic">${creatureImg(c, 120, { full: true, bare: true })}</div>
-      <div class="fbody"><b>${esc(i.name)}</b><small>${c.user_id === me ? '你' : esc(who[c.user_id] || '同學')}放回森林 · ${ago(c.released_at)}</small>
-      ${c.release_message ? `<p class="fmsg">「${esc(c.release_message)}」</p>` : ''}</div></article>`; }).join('');
+      <div class="fbody"><b>${esc(i.name)}</b><small>${c.mine ? '你' : esc(c.owner)}${c.class_name ? '（' + esc(c.class_name) + '）' : ''}放回森林 · ${ago(c.released_at)}</small>
+      ${c.message ? `<p class="fmsg">「${esc(c.message)}」</p>` : ''}</div></article>`; }).join('');
   return `
-  <div class="band forestband"><div class="toprow"><a class="pill" href="#/companion" style="padding:0 14px">‹ 我的念獸</a></div><h1>班級森林</h1><div class="sub">${esc((S.klass || S.teaching[0] || {}).name || '')} · ${list.length} 隻念獸住在這裡</div></div>
+  <div class="band forestband"><div class="toprow"><a class="pill" href="#/group?v=alumni" style="padding:0 14px">‹ 校友圈</a></div><h1>老樹下的森林</h1><div class="sub">${list.length} 隻念獸住在這裡</div></div>
   <div class="sec">
-    ${hint('forest', '拿到重複的最終型態，可以把其中一隻放回森林，留一句話給同學。在念獸的卡片裡就能找到「放回森林」。')}
-    ${list.length ? `<div class="forest">${cards}</div>` : '<div class="empty">森林還很安靜。等有同學拿到重複的念獸，就會把牠放回這裡。</div>'}
+    ${hint('forest2', '長到最終型態的念獸，可以放回老樹下的森林，留一句話給其他校友。在念獸的卡片裡找「放回老樹下的森林」。放回去就不能收回來，怕按錯的話，可以先把牠「鎖起來」。')}
+    ${list.length ? `<div class="forest">${cards}</div>` : '<div class="empty">森林還很安靜。第一個把念獸放回來的，會是你嗎？</div>'}
     <div style="height:16px"></div>
   </div>`;
 };
@@ -1387,12 +1381,12 @@ routes.rules = () => {
     </div>
     <div class="hint">同一個稀有度裡，每一款的機會一樣。以石石為例：普通 7 款、少見 4 款、稀有 1 款（金繼石石）。</div>
 
-    <h2>6. 家、背包、森林</h2>
-    <div class="card" style="font-size:16px">${rows([['家裡', '最多 8 隻'], ['背包', '沒有上限'], ['班級森林', '全班共用，沒有上限']])}</div>
+    <h2>6. 家${S.alumni ? '、背包、森林' : '和背包'}</h2>
+    <div class="card" style="font-size:16px">${rows([['家裡', '最多 8 隻'], ['背包', '沒有上限']].concat(S.alumni ? [['老樹下的森林', '所有校友共用，沒有上限']] : []))}</div>
     <div class="hint" style="color:var(--ink2)"><b>家裡</b>：會在畫面上走來走去、可以摸、可以抱起來換位置。最多住 8 隻，夥伴一定在家裡。</div>
     <div class="hint" style="color:var(--ink2)"><b>背包</b>：放不下的念獸收在背包，數量不限。點右上角的背包，可以隨時換誰出來住。住在家裡或背包都一樣會長大。</div>
-    <div class="hint" style="color:var(--ink2)"><b>班級森林</b>：不是自己的，是全班一起的地方。拿到<b>重複的最終款</b>時，可以把多的那一隻放回森林，留一句話給同學。放回去之後就不能拿回來，所以這幾種念獸不能放：</div>
-    <div class="card" style="font-size:16px">${rows([['還沒長到最終型態的', '不能放'], ['只有一隻、沒有重複的', '不能放'], ['設成最愛 ♥ 的', '不能放'], ['現在的夥伴', '不能放']])}</div>
+    ${S.alumni ? `<div class="hint" style="color:var(--ink2)"><b>老樹下的森林</b>：所有校友一起的地方。長到最終型態的念獸，可以放回森林，留一句話給其他校友。放回去之後就不能收回來（圖鑑裡還是有紀錄），所以這幾種念獸不能放：</div>
+    <div class="card" style="font-size:16px">${rows([['還沒長到最終型態的', '不能放'], ['鎖起來 🔒 的', '不能放'], ['設成最愛 ♥ 的', '不能放'], ['現在的夥伴', '不能放']])}</div>` : ''}
     <div class="hint" style="color:var(--ink2)">念獸不能送給同學，每一隻都是你自己練出來的。在「我的念獸」下面可以打開<b>念獸圖鑑</b>，看你遇過的每一款和牠們的故事。</div>
     <h2>7. 九大態度</h2>
     <div class="hint" style="color:var(--ink2)">卡巴金說正念有九種態度：${(S.attitudes || []).map(x => esc(x.name_zh)).join('、')}。</div>
@@ -1600,7 +1594,7 @@ function bagSheet() {
     <div class="lab" style="align-self:flex-start;font-size:17px">念獸</div>
     <div class="hint" style="font-size:16px">家裡住了 ${homeN}／8 隻。點念獸看牠的樣子。</div>
     <div class="baggrid">${all.map(c => { const i = creatureInfo(c); const home = c.shown !== false;
-      return `<div class="bagcell ${home ? 'home' : ''}"><button class="bagpic" data-bag="see" data-id="${c.id}" aria-label="看${esc(i.name)}">${creatureImg(c, 84)}</button><b>${c.favorite ? '<span style="color:#d0607a">♥</span> ' : ''}${esc(i.name)}</b>
+      return `<div class="bagcell ${home ? 'home' : ''}"><button class="bagpic" data-bag="see" data-id="${c.id}" aria-label="看${esc(i.name)}">${creatureImg(c, 84)}</button><b>${c.favorite ? '<span style="color:#d0607a">♥</span> ' : ''}${c.locked && S.alumni ? '🔒 ' : ''}${esc(i.name)}</b>
         <small>${i.nick ? esc(i.species) + ' · ' : ''}${c.is_partner ? '夥伴' : i.next ? esc(famPractice(c.family_id)) + '再 ' + i.next.left + ' 分' : '最終型態'}</small>
         ${c.is_partner ? '<span class="bagtag">在家裡</span>' : `<button class="bagtoggle" data-bag="${home ? 'out' : 'in'}" data-id="${c.id}">${home ? '收進背包' : '放到家裡'}</button>`}</div>`; }).join('')}</div>
     <div class="hint">做哪一種練習，就養哪一個家族的念獸。住在家裡或背包都一樣會長大。</div>
@@ -1618,7 +1612,7 @@ function bagSheet() {
   });
 }
 function canRelease(c) {
-  return !isSolo() && c.stage >= 4 && c.variant_id && !c.favorite && !c.is_partner && S.creatures.filter(x => x.variant_id === c.variant_id && x.stage >= 4).length >= 2;
+  return !!S.alumni && c.stage >= 4 && !c.favorite && !c.is_partner && !c.locked;
 }
 function monSheet(id) {
   const c = S.creatures.find(x => x.id === id); if (!c) return;
@@ -1626,15 +1620,16 @@ function monSheet(id) {
   const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
   o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
     <button class="favbtn ${c.favorite ? 'on' : ''}" data-m="fav" aria-pressed="${!!c.favorite}" aria-label="${c.favorite ? '取消最愛' : '設為最愛'}">${c.favorite ? '♥' : '♡'}<span>${c.favorite ? '最愛' : '加入最愛'}</span></button>
+    ${S.alumni ? `<button class="lockbtn ${c.locked ? 'on' : ''}" data-m="lock" aria-pressed="${!!c.locked}" aria-label="${c.locked ? '解鎖' : '鎖起來'}">${c.locked ? '🔒' : '🔓'}<span>${c.locked ? '已鎖' : '鎖起來'}</span></button>` : ''}
     <div class="mon-big">${creatureImg(c, 200, { bare: true })}</div>
     <div class="namerow" id="namerow"><h3 id="sheet-h">${esc(i.name)}</h3><button class="link" data-m="rename" style="font-size:15px">${i.nick ? '改名字' : '取名字'}</button></div>
     <div class="hint" style="font-size:16px">${i.nick ? esc(i.species) + ' · ' : ''}${esc(i.fam.name_zh)}家族${c.is_partner ? ' · 我的夥伴' : ''}</div>
     ${c.stage < 4 && stageOf(c) && stageOf(c).story ? `<p style="font-size:16px;text-align:left;line-height:1.7">${esc(stageOf(c).story)}</p>${stageOf(c).try_text ? `<p style="font-size:16px;text-align:left"><b>試試看：</b>${esc(stageOf(c).try_text)}</p>` : ''}` : ''}
     ${i.next ? `<div class="bar" style="height:14px"><i style="width:${i.next.pct}%"></i></div><p>再做 <b>${i.next.left} 分鐘${esc(famPractice(c.family_id))}</b>就會長大。</p>` : v ? `<p style="font-size:16px;text-align:left">${esc(v.story)}</p><p style="font-size:16px;text-align:left"><b>試試看：</b>${esc(v.try_text)}</p>` : ''}
-    ${c.favorite ? '<div class="hint" style="font-size:14px">♥ 最愛的念獸不會被放回森林。</div>' : ''}
+    ${S.alumni && (c.favorite || c.locked) ? `<div class="hint" style="font-size:14px">${c.locked ? '🔒 鎖起來' : '♥ 最愛'}的念獸不會被放回森林。</div>` : ''}
     <button class="btn block" data-m="breathe">跟${esc(i.name)}一起呼吸（1 分鐘）</button>
     ${c.is_partner ? '' : `<button class="btn soft block" data-m="partner">請牠當我的夥伴</button>`}
-    ${canRelease(c) ? `<button class="btn soft block" data-m="release">放回班級森林</button>` : ''}
+    ${canRelease(c) ? `<button class="btn soft block" data-m="release">放回老樹下的森林</button>` : ''}
     <button class="btn soft block" data-sheet="close">知道了</button></div>`;
   document.body.appendChild(o);
   o.querySelector('[data-sheet=close]').focus();
@@ -1644,17 +1639,20 @@ function monSheet(id) {
     if (m === 'breathe') { o.remove(); breatheWith(id); return; }
     if (m === 'release') {
       const b = o.querySelector('[data-m=release]');
-      b.outerHTML = `<form class="relform" data-rel style="width:100%"><div class="hint" style="font-size:16px;text-align:left">${esc(i.name)}會搬到班級森林，全班都看得到牠。你還有另一隻一樣的會留在家裡。想留一句話給同學嗎？（可以不寫）</div>
-        <input class="input" name="m" maxlength="60" placeholder="例如：洗碗的時候想起大家" style="font-size:18px;margin:8px 0">
-        <button class="btn block">放回森林</button></form>`;
+      b.outerHTML = `<form class="relform" data-rel style="width:100%"><div class="relwarn"><b>放回去之後，就不能再收回來了。</b><span>${esc(i.name)}會搬到老樹下的森林，所有校友都看得到牠。圖鑑裡還是會留著牠的紀錄。</span></div>
+        <div class="hint" style="font-size:16px;text-align:left;margin-top:8px">想留一句話給其他校友嗎？（可以不寫）</div>
+        <input class="input" name="m" maxlength="60" placeholder="例如：這隻陪我度過很累的一週，送給也很累的你" style="font-size:18px;margin:8px 0">
+        <button class="btn block">確定，放回森林</button><button type="button" class="btn soft block" data-relno style="margin-top:6px">再想想</button></form>`;
+      o.querySelector('[data-relno]').addEventListener('click', reopen);
       const f = o.querySelector('[data-rel]'); f.m.focus();
       f.addEventListener('submit', async e2 => { e2.preventDefault(); f.querySelector('button').disabled = true;
         const { error } = await sb.rpc('release_to_forest', { p_creature: id, p_message: f.m.value.trim() || null });
         if (error) { f.querySelector('button').disabled = false; return toast(niceErr(error)); }
-        S.creatures = S.creatures.filter(x => x.id !== id); o.remove(); toast(i.name + ' 搬到森林了'); go('#/forest'); });
+        S.creatures = S.creatures.filter(x => x.id !== id); o.remove(); toast(i.name + ' 搬到老樹下的森林了'); go('#/forest'); });
       return;
     }
     if (m === 'partner') { const { error } = await sb.rpc('set_partner', { p_creature: id }); if (error) return toast(niceErr(error)); S.creatures.forEach(x => x.is_partner = x.id === id); c.shown = true; o.remove(); toast(i.name + ' 成為你的夥伴'); render(); return; }
+    if (m === 'lock') { const { error } = await sb.rpc('set_creature_lock', { p_creature: id, p_locked: !c.locked }); if (error) return toast(niceErr(error)); c.locked = !c.locked; toast(c.locked ? '🔒 鎖起來了，不會被放回森林' : '解鎖了'); reopen(); return; }
     if (m === 'fav') { const { error } = await sb.rpc('set_favorite', { p_creature: id, p_fav: !c.favorite }); if (error) return toast(niceErr(error)); c.favorite = !c.favorite; toast(c.favorite ? '♥ 加入最愛' : '取消最愛'); reopen(); return; }
     if (m === 'rename') {
       const row = o.querySelector('#namerow');
@@ -2034,6 +2032,7 @@ async function alumTreeHtml() {
       <img src="${esc(img)}" alt="" style="${c && c.golden ? 'filter:sepia(.5) saturate(2)' : ''}">${x.mine ? '<span class="tme">你</span>' : ''}</button>`; }).join('');
   return `<div class="alumtree" style="aspect-ratio:${T.ratio};background-image:url(${T.img});--ms:${T.size}%" role="group" aria-label="校友的老樹">${mons}</div>
     ${n > T.seats.length ? `<button class="treemorebtn" data-act="alum-all">還有 <b>${n - T.seats.length}</b> 位學長姐這週也回來了 ›</button>` : ''}
+    <a class="treemorebtn forestlink" href="#/forest">🌳 老樹下的森林：校友們放回來的念獸和留言 ›</a>
     <div class="alumtreecap">${n ? `這週有 <b>${n}</b> 位學長姐回到樹下練習。點一下念獸，看看是誰。` : '這週還沒有人回來坐。練習之後，你的念獸就會坐到樹下。'}${n && !ALT.some(x => x.mine) ? '<br>你練習之後（選「班上同學看得到」），你的念獸也會來坐。' : ''}</div>`;
 }
 function alumAllSheet() {
