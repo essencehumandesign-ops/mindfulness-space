@@ -781,3 +781,7 @@ button.dexstage{background:none;border:0;padding:0;font:inherit;color:inherit;cu
 .treerow{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scroll-snap-type:x proximity}
 .treechip{flex:none;width:76px;display:flex;flex-direction:column;align-items:center;gap:2px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:6px 4px;cursor:pointer;scroll-snap-align:start}
 .treechip img{width:54px;height:54px;object-fit:contain}.treechip span{font-size:13px;max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.treemorebtn{display:block;width:100%;min-height:48px;margin:0 0 8px;background:#fff;border:1px solid var(--line);border-radius:14px;font-size:16px;color:var(--ink);cursor:pointer}
+.treelist{width:100%;max-height:55vh;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.treeli{display:flex;align-items:center;gap:12px;min-height:56px;padding:4px 8px;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;font-size:17px;cursor:pointer;color:var(--ink)}
+.treeli img{width:44px;height:44px;object-fit:contain}.treeli b{flex:1;font-weight:500}.treeli span{color:var(--ink2);font-size:15px}

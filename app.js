@@ -1983,9 +1983,19 @@ async function alumTreeHtml() {
     return `<button class="tmon ${x.mine ? 'me' : ''}" style="left:${l}%;top:${t}%;z-index:${Math.round(t)};--d:${(k % 4) * .6}s" data-act="alum-seat" data-i="${k}" aria-label="${esc(x.mine ? '你' : x.name)}，這週練習了 ${x.days} 天">
       <img src="${esc(img)}" alt="" style="${c && c.golden ? 'filter:sepia(.5) saturate(2)' : ''}">${x.mine ? '<span class="tme">你</span>' : ''}</button>`; }).join('');
   return `<div class="alumtree" style="aspect-ratio:${T.ratio};background-image:url(${T.img});--ms:${T.size}%" role="group" aria-label="校友的老樹">${mons}</div>
-    ${n > T.seats.length ? `<div class="treemore"><b>這週也回來練習的學長姐</b><div class="treerow">${ALT.slice(T.seats.length).map((x, j) => { const k = j + T.seats.length; const c = x.creature; const i = c ? creatureInfo(c) : null;
-        return `<button class="treechip" data-act="alum-seat" data-i="${k}"><img src="${esc(i && i.img ? i.img.replace(/^\//, '') : 'img/egg.png')}" alt=""><span>${esc(x.mine ? '你' : x.name)}</span></button>`; }).join('')}</div></div>` : ''}
+    ${n > T.seats.length ? `<button class="treemorebtn" data-act="alum-all">還有 <b>${n - T.seats.length}</b> 位學長姐這週也回來了 ›</button>` : ''}
     <div class="alumtreecap">${n ? `這週有 <b>${n}</b> 位學長姐回到樹下練習。點一下念獸，看看是誰。` : '這週還沒有人回來坐。練習之後，你的念獸就會坐到樹下。'}${n && !ALT.some(x => x.mine) ? '<br>你練習之後（選「班上同學看得到」），你的念獸也會來坐。' : ''}</div>`;
+}
+function alumAllSheet() {
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h"><h3 id="sheet-h">這週回到樹下的學長姐</h3>
+    <div class="treelist">${ALT.map((x, k) => { const c = x.creature; const i = c ? creatureInfo(c) : null;
+      return `<button class="treeli" data-i="${k}"><img src="${esc(i && i.img ? i.img.replace(/^\//, '') : 'img/egg.png')}" alt=""><b>${esc(x.mine ? '你' : x.name)}</b><span>${x.days} 天</span></button>`; }).join('')}</div>
+    <button class="btn soft block" data-sheet="close">關閉</button></div>`;
+  document.body.appendChild(o);
+  o.addEventListener('click', ev => { const li = ev.target.closest('[data-i]');
+    if (li) { o.remove(); return alumSeatSheet(Number(li.dataset.i)); }
+    if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
 }
 function alumSeatSheet(k) {
   const x = ALT[k]; if (!x) return;
@@ -2508,6 +2518,7 @@ $app.addEventListener('click', async e => {
       break;
     }
     case 'logout': await sb.auth.signOut(); break;
+    case 'alum-all': alumAllSheet(); break;
     case 'alum-seat': alumSeatSheet(Number(b.dataset.i)); break;
     case 'pick-class': { try { localStorage.setItem('ms_class', b.dataset.id); } catch {} await loadMe(); render(); break; }
     case 'pick': { const t = S.types.find(x => x.id === b.dataset.id); T.type = t.id; T.min = t.suggested_min; T.off = false; saveT(); rerender(); break; }
