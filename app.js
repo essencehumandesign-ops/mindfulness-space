@@ -412,6 +412,7 @@ routes.today = async () => {
     ${T.run === 'idle' ? '<button class="spacepill" data-act="space">需要停一下嗎？<b>跟著引導做三分鐘呼吸空間 ›</b></button>' : ''}
   </div>
   <div class="sec">
+    ${a2hsBanner()}
     <h2>今天想練習什麼？</h2>
     <div class="chips" role="group" aria-label="選擇練習" data-tour="chips">
       ${S.types.map(t => `<button class="chip ${T.type === t.id ? 'on' : ''}" aria-pressed="${T.type === t.id}" data-act="pick" data-id="${t.id}" ${T.run !== 'idle' ? 'disabled' : ''}>${t.id === 'custom' ? '＋ 自訂' : esc(t.name_zh)}</button>`).join('')}
@@ -1046,6 +1047,84 @@ routes.help = () => `
   </div>`;
 
 // ---------- 我的 ----------
+
+// ---------- 練習提醒／正念鐘（推播） ----------
+const VAPID_PUBLIC = 'BOqQ6B_5lRvkecBq2sfErcOBno1fMGDZaxenv1OFvgb_nvsHXzu45iYhNn-teY20lJUdaMxSSoprly7ELT-ATcU';
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+async function pushSub() { try { const r = await navigator.serviceWorker.ready; return await r.pushManager.getSubscription(); } catch { return null; } }
+async function enablePush() {
+  if (!pushOK()) throw new Error('這支手機的瀏覽器不支援通知');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error(perm === 'denied' ? '通知被關掉了，要到手機的「設定」裡打開' : '沒有開啟通知');
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUBLIC) });
+  const j = sub.toJSON();
+  const { error } = await sb.from('push_subscriptions').upsert({ user_id: S.session.user.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: navigator.userAgent.slice(0, 200) }, { onConflict: 'endpoint' });
+  if (error) throw error;
+}
+function a2hsSheet() {
+  const ios = isIOS();
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet a2hs" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+    <h3 id="sheet-h">把正念空間加到主畫面</h3>
+    <p style="font-size:16px;margin:0">加到主畫面後，正念空間就像一個 App，可以收到練習提醒和正念鐘。</p>
+    ${ios ? `<ol class="a2steps">
+      <li><b>用 Safari 打開這個網站</b><span>其他瀏覽器（例如 LINE 裡面打開的）沒辦法加。</span></li>
+      <li><b>點下方的「分享」按鈕</b><span class="a2icon" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span><span>一個方框加一個往上的箭頭。</span></li>
+      <li><b>往下滑，點「加入主畫面」</b><span>看不到的話，點最下面的「編輯動作」把它加進來。</span></li>
+      <li><b>右上角點「新增」</b></li>
+      <li><b>回到手機桌面，從「正念空間」的圖示打開</b><span>以後都從這個圖示打開，才收得到通知。</span></li></ol>
+      <div class="hint" style="font-size:15px">需要 iOS 16.4 以上。可以到「設定 › 一般 › 關於本機」看版本。</div>`
+    : `<ol class="a2steps">
+      <li><b>用 Chrome 打開這個網站</b></li>
+      <li><b>點右上角的「⋮」</b></li>
+      <li><b>點「加到主畫面」或「安裝應用程式」</b></li>
+      <li><b>點「安裝」或「新增」</b></li>
+      <li><b>從手機桌面的「正念空間」圖示打開</b></li></ol>`}
+    <button class="btn soft block" data-sheet="close">知道了</button></div>`;
+  document.body.appendChild(o); o.querySelector('[data-sheet=close]').focus();
+  o.addEventListener('click', ev => { if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
+}
+function a2hsBanner() {
+  if (isStandalone() || store.get('a2hs.no', 0) || !pushOK() && !isIOS()) return '';
+  return `<div class="a2banner"><span>把正念空間<b>加到主畫面</b>，就能收到練習提醒和正念鐘。</span><div class="row" style="gap:8px"><button class="btn" data-act="a2hs" style="min-height:40px;font-size:15px;flex:1">怎麼加？</button><button class="btn soft" data-act="a2hs-no" style="min-height:40px;font-size:15px;flex:none;padding:0 14px">不用了</button></div></div>`;
+}
+const HOURS = Array.from({ length: 48 }, (_, i) => String(Math.floor(i / 2)).padStart(2, '0') + ':' + (i % 2 ? '30' : '00'));
+const tsel = (name, v) => `<select class="input" name="${name}" style="font-size:18px">${HOURS.map(h => `<option ${String(v || '').slice(0, 5) === h ? 'selected' : ''}>${h}</option>`).join('')}</select>`;
+routes.remind = async () => {
+  const { data: rs } = await sb.from('reminder_settings').select('*').eq('user_id', S.session.user.id).maybeSingle();
+  const r = rs || { daily_on: false, daily_time: '20:00', bell_on: false, bell_from: '09:00', bell_to: '21:00', bell_count: 3 };
+  const sub = pushOK() ? await pushSub() : null;
+  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  const needA2 = isIOS() && !isStandalone();
+  let status;
+  if (needA2) status = `<div class="card warnbox"><b style="font-size:18px">要先把正念空間加到主畫面</b><div style="font-size:16px;line-height:1.6">iPhone 只有從主畫面的圖示打開，才收得到通知。</div><button class="btn block" data-act="a2hs">教我怎麼加</button></div>`;
+  else if (!pushOK()) status = `<div class="card warnbox"><b style="font-size:18px">這個瀏覽器收不到通知</b><div style="font-size:16px;line-height:1.6">iPhone 請用 Safari 加到主畫面後打開；Android 請用 Chrome。</div></div>`;
+  else if (perm === 'denied') status = `<div class="card warnbox"><b style="font-size:18px">通知被關掉了</b><div style="font-size:16px;line-height:1.6">${isIOS() ? '到手機的「設定 › 通知 › 正念空間」打開「允許通知」。' : '到瀏覽器的網站設定裡，把這個網站的通知改成「允許」。'}</div></div>`;
+  else if (!sub) status = `<div class="card"><b style="font-size:18px">第一步：開啟通知</b><div style="font-size:16px;line-height:1.6">按下去後，手機會問你要不要允許通知，請選「允許」。</div><button class="btn block" data-act="push-on">開啟通知</button></div>`;
+  else status = `<div class="card okbox"><b style="font-size:18px">✓ 這支手機收得到通知</b><button class="btn soft block" data-act="push-test">傳一則測試通知給自己</button></div>`;
+  const dis = needA2 || !sub ? 'disabled' : '';
+  return `
+  <div class="band"><div class="toprow"><a class="pill" href="#/me" style="padding:0 14px">‹ 我的</a></div><h1>練習提醒</h1><div class="sub">時間到了，輕輕提醒你一下。</div></div>
+  <div class="sec">
+    ${status}
+    <form class="card remform" data-form="remind" ${dis ? 'aria-disabled="true"' : ''}>
+      <label class="swrow"><span><b>每天的練習提醒</b><small>到了這個時間，如果今天還沒練習，會提醒你一次。已經練過就不吵你。</small></span><input type="checkbox" name="daily_on" ${r.daily_on ? 'checked' : ''} ${dis}></label>
+      <label class="fld">提醒時間 ${tsel('daily_time', r.daily_time)}</label>
+      <hr>
+      <label class="swrow"><span><b>正念鐘</b><small>在你設定的時段裡，隨機響幾次，提醒你停一下、呼吸一次。每天的時間都不一樣。</small></span><input type="checkbox" name="bell_on" ${r.bell_on ? 'checked' : ''} ${dis}></label>
+      <div class="grid2"><label class="fld">從 ${tsel('bell_from', r.bell_from)}</label><label class="fld">到 ${tsel('bell_to', r.bell_to)}</label></div>
+      <label class="fld">一天響幾次 <select class="input" name="bell_count" style="font-size:18px">${[1, 2, 3, 4, 5, 6, 8].map(n => `<option value="${n}" ${r.bell_count === n ? 'selected' : ''}>${n} 次</option>`).join('')}</select></label>
+      <button class="btn block" ${dis}>儲存</button>
+      ${dis ? '<div class="hint" style="font-size:15px">先完成上面的步驟，才能設定提醒。</div>' : ''}
+    </form>
+    <div class="hint" style="font-size:15px">提醒會在大約 5 分鐘內送到。每支手機都要各自開啟一次通知。</div>
+  </div>`;
+};
 routes.me = async () => {
   await loadGame();
   const me = S.session.user.id;
@@ -1082,6 +1161,8 @@ routes.me = async () => {
     </div>
 
     <a class="helplink" href="#/help"><b>需要支持的時候</b><span>心理支持專線、練習時情緒太強烈怎麼辦</span></a>
+    <h2>練習提醒</h2>
+    <a class="helplink" href="#/remind"><b>練習提醒與正念鐘</b><span>每天提醒練習、一天中隨機響幾次的正念鐘</span></a>
     <h2>其他</h2>
     <a class="btn soft block" href="#/rules">怎麼養念獸（規則）</a>
     <button class="btn soft block" data-act="replay-tour">重看操作教學</button>
@@ -2153,7 +2234,7 @@ routes.teacher = async () => {
   const t = todayTW(), ws0 = weekStart(t);
   const [mem, ss] = await Promise.all([
     sb.from('class_members').select('user_id,nickname,joined_at').eq('class_id', cid).order('joined_at'),
-    sb.from('practice_sessions').select('user_id,practiced_on,actual_min').eq('class_id', cid).gte('practiced_on', cls.starts_on || addDays(t, -90))]);
+    sb.rpc('teacher_minutes', { p_class: cid })]);
   const st = {};
   for (const x of ss.data || []) { const o = st[x.user_id] = st[x.user_id] || { wk: 0, days: new Set(), last: '' , total: 0 };
     o.total += x.actual_min; if (x.practiced_on >= ws0) { o.wk += x.actual_min; o.days.add(x.practiced_on); } if (x.practiced_on > o.last) o.last = x.practiced_on; }
@@ -2219,9 +2300,10 @@ routes.tstudent = async () => {
   await loadAvatars(cid);
   const unreadN = (ms.data || []).filter(m => m.sender_id !== me && !m.read_at).length;
   const t = todayTW(), ws0 = weekStart(t);
-  const wk = (ss.data || []).filter(x => x.practiced_on >= ws0);
+  const allMin = await sb.rpc('teacher_minutes', { p_class: cid, p_user: sid });
+  const wk = (allMin.data || ss.data || []).filter(x => x.practiced_on >= ws0);
   const head = `<div class="band"><div class="toprow"><a class="pill" href="#/teacher?tab=students" style="padding:0 14px">‹ 學生</a></div>
-    <h1 class="who">${avatar(sid, name, 52)}${esc(name)}</h1><div class="sub" style="font-size:14px">本週 ${wk.reduce((a, x) => a + x.actual_min, 0)} 分鐘 · 練了 ${new Set(wk.map(x => x.practiced_on)).size} 天 · 總共 ${(ss.data || []).length} 次練習</div>
+    <h1 class="who">${avatar(sid, name, 52)}${esc(name)}</h1><div class="sub" style="font-size:14px">本週 ${wk.reduce((a, x) => a + x.actual_min, 0)} 分鐘 · 練了 ${new Set(wk.map(x => x.practiced_on)).size} 天 · 總共 ${(allMin.data || ss.data || []).length} 次練習${allMin.data && allMin.data.length > (ss.data || []).filter(x => x.class_id === cid).length ? `<br>其中 ${allMin.data.length - (ss.data || []).filter(x => x.class_id === cid).length} 次學生選了「只有自己」，只算時間，看不到內容` : ''}</div>
     <div class="ttabs">${[['log', '練習'], ['ws', '學習單'], ['chat', '對話']].map(([k, l]) => `<a href="#/tstudent?id=${sid}&tab=${k}" class="${tab === k ? 'on' : ''}">${l}${k === 'chat' && unreadN ? ` <span class="dot">${unreadN}</span>` : ''}</a>`).join('')}</div></div>`;
   if (tab === 'chat') {
     const att = await attachMap(ms.data || []);
@@ -2315,6 +2397,11 @@ $app.addEventListener('click', async e => {
     case 'raisin': if (Date.now() - (window.__raisinDragged || 0) < 400) break; raisinSheet(); break;
     case 'alum-open': { const { error } = await sb.rpc('set_alumni_open', { p_class: b.dataset.id, p_open: !!b.dataset.v });
       if (error) toast(niceErr(error)); else { await loadMe(); toast(b.dataset.v ? '已開放，這班結業後同學就能進入校友圈' : '已關閉校友圈'); rerender(); } break; }
+    case 'a2hs': a2hsSheet(); break;
+    case 'a2hs-no': store.set('a2hs.no', 1); b.closest('.a2banner')?.remove(); break;
+    case 'push-on': { b.disabled = true; try { await enablePush(); toast('通知開好了'); rerender(); } catch (e) { b.disabled = false; toast(e.message || niceErr(e)); } break; }
+    case 'push-test': { b.disabled = true; const { data, error } = await sb.functions.invoke('send-reminders', { body: { mode: 'test' } }); b.disabled = false;
+      if (error) toast('沒有送出去，再試一次'); else toast(data && data.sent ? '送出了，看看手機有沒有跳出通知' : '這支手機還沒登記，先按「開啟通知」'); break; }
     case 'dex-st': stageSheet(b.dataset.id); break;
     case 'dex-v': dexSheet(b.dataset.id); break;
     case 'att-info': { const a = S.att[b.dataset.id]; const vs = Object.values(S.variants).filter(v => v.attitude === a.id && DEX && DEX.seen[v.id]);
@@ -2496,6 +2583,13 @@ $app.addEventListener('submit', async e => {
       const { error } = await sb.from('comments').insert({ session_id: f.dataset.sid, user_id: S.session.user.id, body });
       if (error) throw error;
       await render(); document.getElementById('p-' + f.dataset.sid)?.scrollIntoView({ block: 'center' });
+    } else if (kind === 'remind') {
+      const fd2 = new FormData(f); const v = { user_id: S.session.user.id, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Taipei',
+        daily_on: !!fd2.get('daily_on'), daily_time: fd2.get('daily_time'), bell_on: !!fd2.get('bell_on'), bell_from: fd2.get('bell_from'), bell_to: fd2.get('bell_to'),
+        bell_count: Number(fd2.get('bell_count')) || 3, bell_day: null, updated_at: new Date().toISOString() };
+      if (v.bell_on && v.bell_to <= v.bell_from) throw new Error('正念鐘的「到」要比「從」晚一點');
+      const { error } = await sb.from('reminder_settings').upsert(v, { onConflict: 'user_id' }); if (error) throw error;
+      toast(v.daily_on || v.bell_on ? '提醒設定好了 ♡' : '提醒都關掉了'); render();
     } else if (kind === 'done') {
       if (D.type === 'custom' && !(D.custom || '').trim()) throw new Error('先幫自訂練習取個名字');
       if ((D.planned ? D.min > D.planned : D.min > 120) && D.okLong !== D.min) {
