@@ -518,7 +518,7 @@ routes.done = () => {
       <button type="button" class="chip ${D.vis === 'teacher' ? 'on' : ''}" aria-pressed="${D.vis === 'teacher'}" data-act="vis" data-v="teacher">只給老師看</button>
       <button type="button" class="chip ${D.vis === 'private' ? 'on' : ''}" aria-pressed="${D.vis === 'private'}" data-act="vis" data-v="private">只有自己</button>
     </div>
-    ${D.vis === 'class' && S.klass && !(S.klass.ends_on && S.klass.ends_on < todayTW()) ? `<label class="anonchk big"><input type="checkbox" data-act="alum" ${D.alum ? 'checked' : ''}>也分享給校友圈（結業的學長姐看得到）</label>` : ''}
+    
     <div class="hint" style="font-size:16px">${D.vis === 'class' ? '時間和觀察會出現在「大家」，同學和老師都看得到。' : D.vis === 'teacher' ? '只有老師看得到這則紀錄，同學看不到。' : '只留在你自己的紀錄裡，老師和同學都看不到。念獸一樣會長大。'}</div>`}
     <button class="btn block" type="submit" style="margin-top:6px">儲存紀錄</button>
     <button class="link" type="button" data-act="discard" style="text-align:center">先不記錄</button>
@@ -1847,7 +1847,7 @@ async function moodView(seg, cid, alumni = false) {
       <div class="moodacts">${!x.mine && !isT ? `<button class="link" data-act="mood-report" data-id="${x.id}" style="font-size:14px">回報</button>` : ''}${x.mine || isT ? `<button class="link" data-act="mood-del" data-id="${x.id}" style="font-size:14px">刪除這則</button>` : ''}</div>
     </div>`).join('');
   return `
-  <div class="band"><h1>${alumni ? '校友圈' : '心情分享'}</h1><div class="sub">${alumni ? '結業的學長姐，和想跟你們說說話的學弟妹。' : '今天發生了什麼？說給同學聽。'}</div></div>
+  <div class="band"><h1>${alumni ? '校友圈' : '心情分享'}</h1><div class="sub">${alumni ? '結業的學長姐們，在這裡繼續一起練習。' : '今天發生了什麼？說給同學聽。'}</div></div>
   <div class="sec">
     ${seg}
     ${isT ? '<div class="hint" style="font-size:16px">你是這班的老師：可以發文、留言、刪除，或處理同學的回報。選匿名的人是誰，老師也看不到。</div>' : ''}
@@ -1857,7 +1857,6 @@ async function moodView(seg, cid, alumni = false) {
       <div class="anonseg" role="radiogroup" aria-label="要不要讓大家知道是你">
         <label><input type="radio" name="anon" value="1" checked><span>匿名分享</span></label>
         <label><input type="radio" name="anon" value=""><span>顯示我的名字</span></label></div>
-      ${inClassNow ? '<label class="anonchk big"><input type="checkbox" name="alum">也分享給校友圈（結業的學長姐看得到）</label>' : ''}
       <div class="hint" style="font-size:15px">選匿名，同學和老師在 App 裡都看不到是你。每一則留言也可以自己選要不要匿名。看到讓人不舒服、或讓你擔心的內容，可以按「回報」，老師會去看。</div>
       <button class="btn block">分享</button>
       <a class="helpmini" href="#/help">很難受的時候，看這裡 ›</a>
@@ -2507,7 +2506,7 @@ $app.addEventListener('submit', async e => {
         p_note: D.note || null, p_visibility: isSolo() ? 'private' : D.vis, p_class: S.member ? S.member.class_id : null
       });
       if (error) throw error;
-      if ((D.att || D.pre || D.post || (D.alum && D.vis === 'class')) && data && data.session_id) await sb.rpc('set_session_extras', { p_session: data.session_id, p_attitude: D.att || null, p_pre: D.pre || null, p_post: D.post || null, p_alumni: D.alum && D.vis === 'class' ? true : null });
+      if ((D.att || D.pre || D.post) && data && data.session_id) await sb.rpc('set_session_extras', { p_session: data.session_id, p_attitude: D.att || null, p_pre: D.pre || null, p_post: D.post || null, p_alumni: null });
       S.lastAtt = D.att || null;
       S.lastType = D.type; D = null; store.set('pending', null);
       S.lastResult = data; await loadGame(); go('#/result');
