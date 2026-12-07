@@ -765,3 +765,7 @@ button.dexstage{background:none;border:0;padding:0;font:inherit;color:inherit;cu
 
 .alumbanner{margin:0 0 12px;border-radius:18px;overflow:hidden;aspect-ratio:3/1;background:#f1f0e2}
 .alumbanner img{width:100%;height:100%;object-fit:cover;display:block}
+.classpick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 6px;font-size:16px}
+.classpick .chip{min-height:40px;font-size:16px}
+.myclasses{display:flex;flex-direction:column;gap:10px}
+.badge.done{background:var(--mist);color:var(--ink2)}

@@ -73,7 +73,11 @@ async function loadMe() {
   if (p.error) throw p.error;
   S.profile = p.data;
   const mem = (m.data || []).filter(x => x.classes).sort((a, b) => String(b.classes.starts_on).localeCompare(String(a.classes.starts_on)));
-  S.member = mem[0] || null; S.klass = S.member ? S.member.classes : null;
+  const isActive = x => !(x.classes.ends_on && x.classes.ends_on < todayTW());
+  mem.sort((a, b) => (isActive(b) - isActive(a)));
+  S.myClasses = mem; S.myActive = mem.filter(isActive);
+  let pick = null; try { pick = localStorage.getItem('ms_class'); } catch {}
+  S.member = S.myActive.find(x => x.class_id === pick) || mem[0] || null; S.klass = S.member ? S.member.classes : null;
   S.myClassIds = mem.map(x => x.class_id);
   S.alumni = mem.some(x => x.classes.alumni_open && x.classes.ends_on && x.classes.ends_on < todayTW());
   S.teaching = c.data || [];
@@ -1173,6 +1177,10 @@ routes.me = async () => {
       <button class="btn block" data-act="tog-new">邀請同學一起練習</button>
     </div>
 
+    ${!isSolo() && (S.myClasses || []).length ? `<h2>我的班級</h2>
+    <div class="card myclasses">${S.myClasses.map(x => { const on = (S.myActive || []).includes(x); return `<div class="between"><b style="font-size:17px">${esc(x.classes.name)}</b><span class="badge ${on ? '' : 'done'}">${on ? '上課中' : '已結業'}</span></div>`; }).join('')}
+      <a class="btn soft block" href="#/join" style="margin-top:6px">加入另一個班級</a>
+      <div class="hint" style="font-size:15px">報名新的課程後，輸入老師給的代碼就好。念獸和紀錄都會留著。</div></div>` : ''}
     <a class="helplink" href="#/help"><b>需要支持的時候</b><span>心理支持專線、練習時情緒太強烈怎麼辦</span></a>
     <h2>練習提醒</h2>
     <a class="helplink" href="#/remind"><b>練習提醒與正念鐘</b><span>每天提醒練習、一天中隨機響幾次的正念鐘</span></a>
@@ -2006,13 +2014,16 @@ routes.group = async () => {
   const alumniMe = !!S.alumni;
   const v = qs().get('v') || '';
   const tabs = [['', '練習分享'], ['mood', '心情分享']].concat(alumniMe ? [['alumni', '校友圈']] : []);
-  const seg = `<div class="segtabs" style="grid-template-columns:repeat(${tabs.length},1fr)">${tabs.map(([k, l]) => `<a href="#/group${k ? '?v=' + k : ''}" class="${v === k ? 'on' : ''}">${l}</a>`).join('')}</div>`;
+  const switcher = (S.myActive || []).length > 1 ? `<div class="classpick" role="group" aria-label="看哪一班的同學"><span>看哪一班：</span>${S.myActive.map(x => `<button class="chip ${x.class_id === cid ? 'on' : ''}" aria-pressed="${x.class_id === cid}" data-act="pick-class" data-id="${x.class_id}">${esc(x.classes.name)}</button>`).join('')}</div>
+    <div class="hint" style="font-size:15px;margin:0 0 8px">你同時在 ${S.myActive.length} 個班。你的分享會出現在每一班，兩邊的同學都看得到。</div>` : '';
+  const seg = switcher + `<div class="segtabs" style="grid-template-columns:repeat(${tabs.length},1fr)">${tabs.map(([k, l]) => `<a href="#/group${k ? '?v=' + k : ''}" class="${v === k ? 'on' : ''}">${l}</a>`).join('')}</div>`;
   if (alumniMe && v === 'alumni') return alumniView(seg);
   if (v === 'mood') return moodView(seg, cid);
+  // 同時上好幾班的同學：在這班上課期間做的練習，也會出現在這班
   const [sum, feed, ws] = await Promise.all([
     sb.rpc('class_summary', { p_class: cid }),
-    sb.from('practice_sessions').select('*').eq('class_id', cid).eq('visibility', 'class').order('created_at', { ascending: false }).limit(40),
-    sb.from('worksheet_entries').select('*').eq('class_id', cid).eq('visibility', 'class').order('created_at', { ascending: false }).limit(20)
+    sb.rpc('class_practice_feed', { p_class: cid }),
+    sb.rpc('class_worksheet_feed', { p_class: cid })
   ]);
   for (const r of [sum, feed, ws]) if (r.error) throw r.error;
   const sm = sum.data;
@@ -2463,6 +2474,7 @@ $app.addEventListener('click', async e => {
       break;
     }
     case 'logout': await sb.auth.signOut(); break;
+    case 'pick-class': { try { localStorage.setItem('ms_class', b.dataset.id); } catch {} await loadMe(); render(); break; }
     case 'pick': { const t = S.types.find(x => x.id === b.dataset.id); T.type = t.id; T.min = t.suggested_min; T.off = false; saveT(); rerender(); break; }
     case 'minus': T.min = step(T.min, -1); T.off = false; saveT(); retrack(); rerender(); break;
     case 'plus': T.min = step(T.min, 1); T.off = false; saveT(); retrack(); rerender(); break;
@@ -2528,9 +2540,11 @@ $app.addEventListener('submit', async e => {
         if (error) throw error;
       }
     } else if (kind === 'join') {
-      const { error } = await sb.rpc('join_class', { p_code: String(fd.get('code')).trim(), p_nickname: String(fd.get('nick')).trim() });
+      const had = !!S.member;
+      const { data: newCid, error } = await sb.rpc('join_class', { p_code: String(fd.get('code')).trim(), p_nickname: String(fd.get('nick')).trim() });
       if (error) throw error;
-      await loadMe(); toast('歡迎！籃子裡有 3 顆蛋等你孵'); go('#/today');
+      try { if (newCid) localStorage.setItem('ms_class', newCid); } catch {}
+      await loadMe(); toast(had ? '加入新的班級了，歡迎回來一起練習 ♡' : '歡迎！籃子裡有 3 顆蛋等你孵'); go('#/today');
     } else if (kind === 'solo') {
       const { error } = await sb.rpc('go_solo', { p_name: String(fd.get('n')) });
       if (error) throw error;
