@@ -955,7 +955,7 @@ async function intentionLine() {
   const rows = Array.isArray(data) ? data : [];
   INT = { cur: rows.find(x => x.week_start === ws0) || null, last: rows.find(x => x.week_start === prev) || null, ws0, prev };
   if (INT.last && !INT.last.noticed && !INT.cur) return `<button class="intentline ask" data-act="int-open">上週的意圖「${esc(INT.last.intention)}」，有注意到嗎？<em>›</em></button>`;
-  if (!INT.cur) return store.get('int.later.' + ws0, null) ? '' : `<button class="intentline ask" data-act="int-open">這週，想帶著什麼練習？<em>寫一句 ›</em></button>`;
+  if (!INT.cur) return store.get('int.later.' + ws0, null) ? `<button class="intentline later" data-act="int-open">寫下這週的意圖 ›</button>` : `<button class="intentline ask" data-act="int-open">這週，想帶著什麼練習？<em>寫一句 ›</em></button>`;
   return `<button class="intentline" data-act="int-open">這週的意圖：<b>「${esc(INT.cur.intention)}」</b></button>`;
 }
 function wishSheet(to, name) {
@@ -1949,7 +1949,7 @@ async function tasksHTML() {
   const row = t => { const done = t.progress >= t.target; return `<div class="card" style="display:flex;align-items:center;gap:10px;padding:10px 12px">
     <img src="img/egg.png" alt="" style="width:32px;height:32px;object-fit:contain;${t.golden ? 'filter:sepia(1) saturate(4) hue-rotate(5deg)' : ''}">
     <div style="flex:1"><div style="font-size:15px">${esc(t.title)}</div><div class="bar" style="margin-top:6px;height:6px"><i style="width:${Math.min(100, t.progress / t.target * 100)}%"></i></div><div class="hint" style="font-size:12px;margin-top:2px">${Math.min(t.progress, t.target)}／${t.target} · ${t.golden ? '金蛋' : '+' + t.reward_eggs + ' 顆蛋'}</div></div>
-    ${t.claimed ? '<span class="hint">已領取</span>' : done ? `<button class="btn" data-act="claim" data-id="${t.id}" style="min-height:40px;padding:0 14px;font-size:14px">領取</button>` : ''}</div>`; };
+    ${t.claimed ? '<span class="hint">已領取</span>' : done ? `<button class="btn" data-act="claim" data-id="${t.id}" style="min-height:40px;padding:0 14px;font-size:14px">領取</button>` : t.kind === 'intention' ? `<button class="btn soft" data-act="int-open" style="min-height:40px;padding:0 14px;font-size:14px">去寫</button>` : ''}</div>`; };
   const wk = data.filter(t => t.period === 'weekly'), mo = data.filter(t => t.period === 'monthly');
   return `<h2>本週任務</h2><div class="hint">每週一更新 · 完成一個 +1 蛋</div>${wk.map(row).join('')}<h2>本月任務</h2>${mo.map(row).join('')}`;
 }
@@ -2288,7 +2288,7 @@ $app.addEventListener('click', async e => {
     case 'me-partner': partnerSheet(); break;
     case 'tog-new': togetherSheet(); break;
     case 'space': guidedSpace(); break;
-    case 'int-open': intentSheet(); break;
+    case 'int-open': if (!INT) await intentionLine(); intentSheet(); break;
     case 'int-noticed': { const { error } = await sb.from('weekly_intentions').update({ noticed: b.dataset.v }).eq('user_id', S.session.user.id).eq('week_start', b.dataset.w);
       if (error) toast(niceErr(error)); else { toast(b.dataset.v === 'not_really' ? '沒關係，這週再試試看 ♡' : '真好，看見了 ♡'); render(); } break; }
     case 'wish-to': wishSheet(b.dataset.u, b.dataset.name); break;
