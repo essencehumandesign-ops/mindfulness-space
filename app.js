@@ -16,6 +16,8 @@ function toast(msg) {
   clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600);
 }
 const ERR = [
+  [/rate limit|only request this after|too many/i, '寄太多次了，等一分鐘再試'],
+  [/Signups not allowed/i, '目前不開放新帳號，請找老師'],
   [/Invalid login credentials/i, '帳號或密碼不正確'],
   [/already registered|already been registered/i, '這個 Email 已經註冊過，請直接登入'],
   [/Password should be at least|weak/i, '密碼至少要 6 個字元'],
@@ -357,26 +359,32 @@ const famPractice = fid => S.types.filter(t => t.family_id === fid).map(t => t.n
 const isSolo = () => !S.member && S.profile && S.profile.solo && S.profile.role !== 'teacher';
 
 // ---------- login ----------
-let loginMode = 'login', loginMsg = '';
+// 登入：大家都一樣，不用密碼。輸入 Email → 收信 → 輸入驗證碼（或點信裡的連結）
+let loginEmail = '', loginMsg = '';
 function viewLogin() {
   $app.classList.add('no-nav');
-  const signup = loginMode === 'signup';
+  const step2 = !!loginEmail;
   return `
-  <div class="band center"><img class="logo big" src="img/logo.png" alt="mindfulness space 正念空間"><h1>${signup ? '建立帳號' : '歡迎回來'}</h1><div class="sub">八週正念課程 · 一起練習</div></div>
-  <form class="form" data-form="login" novalidate>
+  <div class="band center"><img class="logo big" src="img/logo.png" alt="mindfulness space 正念空間"><h1>${step2 ? '看一下你的信箱' : '歡迎'}</h1><div class="sub">八週正念課程 · 一起練習</div></div>
+  ${step2 ? `<form class="form" data-form="otp" novalidate>
     ${loginMsg}
-    <label class="lab" for="em">Email</label>
+    <p style="font-size:18px;line-height:1.6;margin:0">驗證碼已經寄到<br><b>${esc(loginEmail)}</b></p>
+    <label class="lab" for="otp">信裡的驗證碼</label>
+    <input class="input code" id="otp" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]*" required style="font-size:26px;letter-spacing:.3em;text-align:center">
+    <button class="btn block" type="submit">登入</button>
+    <div class="hint" style="font-size:15px;text-align:center">沒收到？看一下垃圾信件匣，或等一分鐘再寄一次。</div>
+    <div class="between"><button class="link" type="button" data-act="otp-back">換一個 Email</button><button class="link" type="button" data-act="otp-again">再寄一次</button></div>
+  </form>` : `<form class="form" data-form="login" novalidate>
+    ${loginMsg}
+    <label class="lab" for="em">你的 Email</label>
     <input class="input" id="em" name="email" type="email" autocomplete="email" inputmode="email" required>
-    <label class="lab" for="pw">密碼</label>
-    <input class="input" id="pw" name="pw" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" minlength="6" required>
-    ${signup ? '<div class="hint">密碼至少 6 個字元。</div>' : ''}
-    <button class="btn block" type="submit">${signup ? '註冊' : '登入'}</button>
-    <button class="link" type="button" data-act="toggle-login">${signup ? '已經有帳號了？登入' : '第一次使用？建立帳號'}</button>
-    ${signup ? '' : '<button class="link" type="button" data-act="forgot">忘記密碼</button>'}
-    <div class="ordiv"><span>或</span></div>
-    <button class="btn soft block" type="button" data-act="magic">不用密碼，寄登入連結到我的信箱</button>
-    <div class="hint" style="font-size:15px;text-align:center">填好 Email 再按。打開信、點連結就登入了，第一次用也可以。</div>
-  </form>`;
+    <button class="btn block" type="submit">寄驗證碼給我</button>
+    <div class="hint" style="font-size:16px;text-align:center">不用密碼。我們會寄一組驗證碼到你的信箱，輸入就登入了。第一次用也一樣。</div>
+  </form>`}`;
+}
+async function sendCode(email) {
+  const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
+  if (error) throw error;
 }
 
 // ---------- 老師用 email 登記、自動加入班級的學員：第一次進來先取個稱呼 ----------
@@ -2565,23 +2573,8 @@ $app.addEventListener('click', async e => {
     case 'ws-del': { if (!confirm('刪除這份學習單？')) break; const { error } = await sb.from('worksheet_entries').delete().eq('id', b.dataset.id); if (error) toast(niceErr(error)); else go('#/log'); break; }
     case 'claim': { const { data, error } = await sb.rpc('claim_task', { p_task: b.dataset.id }); if (error) toast(niceErr(error)); else { toast('拿到 ' + data + ' 顆蛋，已放進籃子'); render(); } break; }
     case 'replay-tour': store.set(tourKey(), null); store.set('tour.replay', 1); go('#/today'); break;
-    case 'toggle-login': loginMode = loginMode === 'login' ? 'signup' : 'login'; loginMsg = ''; show(viewLogin()); break;
-    case 'magic': {
-      const em = document.getElementById('em').value.trim();
-      if (!em || !em.includes('@')) { toast('請先填上 Email'); break; }
-      b.disabled = true;
-      const { error } = await sb.auth.signInWithOtp({ email: em, options: { emailRedirectTo: location.origin + location.pathname } });
-      b.disabled = false;
-      if (error) { toast(niceErr(error)); break; }
-      loginMsg = `<div class="ok">登入連結已經寄到 <b>${esc(em)}</b>。打開信、點裡面的連結就好。<br>沒看到的話，看一下垃圾信件匣。</div>`; show(viewLogin()); break;
-    }
-    case 'forgot': {
-      const em = document.getElementById('em').value.trim();
-      if (!em) { toast('請先填上 Email'); break; }
-      const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname });
-      toast(error ? niceErr(error) : '重設密碼的信已寄出');
-      break;
-    }
+    case 'otp-back': loginEmail = ''; loginMsg = ''; show(viewLogin()); break;
+    case 'otp-again': { b.disabled = true; try { await sendCode(loginEmail); toast('驗證碼又寄了一次'); } catch (e) { toast(niceErr(e)); } b.disabled = false; break; }
     case 'logout': await sb.auth.signOut(); break;
     case 'roster-del': { const { error } = await sb.rpc('roster_remove', { p_class: b.dataset.cid, p_email: b.dataset.em }); if (error) toast(niceErr(error)); else render(); break; }
     case 'alum-all': alumAllSheet(); break;
@@ -2641,16 +2634,16 @@ $app.addEventListener('submit', async e => {
   const btn = f.querySelector('[type=submit]'); busy = true; if (btn) btn.disabled = true;
   try {
     if (kind === 'login') {
-      const email = String(fd.get('email')).trim(), password = String(fd.get('pw'));
-      if (!email || password.length < 6) throw new Error(password.length < 6 ? 'Password should be at least 6' : 'invalid format');
-      if (loginMode === 'signup') {
-        const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
-        if (error) throw error;
-        if (!data.session) { loginMode = 'login'; loginMsg = '<div class="ok">確認信已寄到你的信箱，點信裡的連結後，再回來登入。</div>'; show(viewLogin()); }
-      } else {
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-      }
+      const email = String(fd.get('email') || '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Email 好像不太對，再看一下');
+      await sendCode(email); loginEmail = email; loginMsg = ''; show(viewLogin());
+      setTimeout(() => { const o = document.getElementById('otp'); o && o.focus(); }, 50);
+    } else if (kind === 'otp') {
+      const token = String(fd.get('otp') || '').replace(/\D/g, '');
+      if (token.length < 6) throw new Error('驗證碼是 6 位數字');
+      const { error } = await sb.auth.verifyOtp({ email: loginEmail, token, type: 'email' });
+      if (error) throw new Error('驗證碼不對或已經過期，再試一次，或按「再寄一次」');
+      loginEmail = ''; loginMsg = '';
     } else if (kind === 'join') {
       const had = !!S.member;
       const { data: newCid, error } = await sb.rpc('join_class', { p_code: String(fd.get('code')).trim(), p_nickname: String(fd.get('nick')).trim() });
