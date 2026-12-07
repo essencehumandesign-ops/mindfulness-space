@@ -797,3 +797,7 @@ button.dexstage{background:none;border:0;padding:0;font:inherit;color:inherit;cu
 .alsoin{display:block;font-size:13px;color:var(--teal-d,#4f706e);margin-top:2px}
 .stuclasses button.chip{background:transparent;color:#fff;border-color:rgba(255,255,255,.7)}
 .stuclasses .chip{display:inline-flex;align-items:center}
+.clscard{display:flex;flex-direction:column;gap:8px}
+.codebig{font-size:18px;letter-spacing:.12em;color:var(--ink)}
+.steps3{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 6px}.steps3 span{font-size:14px;padding:4px 10px;border-radius:999px;background:var(--mist);color:var(--ink2)}.steps3 span.on{background:var(--teal-d);color:#fff}
+.rostertop{display:flex;flex-direction:column;gap:2px;border-left:4px solid var(--teal-d)}

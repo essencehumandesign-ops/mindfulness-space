@@ -2330,7 +2330,8 @@ routes.teacher = async () => {
   const unread = cid ? await classUnread(cid) : {};
   const totalUnread = Object.values(unread).reduce((a, b) => a + b, 0);
   const head = teacherHeader(tab, totalUnread ? ` <span class="dot">${totalUnread}</span>` : '');
-  if (tab === 'classes' || !cid) return head + teacherClasses();
+  if (tab === 'roster') { const rc = qs().get('c') || cid; if (rc && rc !== cid) { store.set('tc', rc); } return teacherHeader('roster') + await teacherRoster(rc); }
+  if (tab === 'classes' || !cid) return head + await teacherClasses();
   await loadAvatars(cid);
   if (tab === 'audio') return head + await teacherAudio();
   if (tab === 'overview') return head + await teacherOverview(cid);
@@ -2372,15 +2373,15 @@ routes.teacher = async () => {
   return head + `<div class="sec">
     ${hint('tstudents', '每位學生這週練了多少、最近一次是哪天。超過 4 天沒練習的會用橘色標出來，可以傳個訊息關心一下。點學生看完整紀錄。')}
     <div class="grid2"><div class="card"><div class="hint">本週全班</div><b style="font-size:24px">${weekTotal}</b> 分鐘</div><div class="card"><div class="hint">今天練習</div><b style="font-size:24px">${todayN}</b>／${mems.length} 位</div></div>
-    ${rows.length ? rows.map(r => r.html).join('') : `<div class="empty">還沒有學生加入。把學員的 email 加到下面的名單，或把班級代碼 <b>${esc(cls.code)}</b> 給學生。</div>`}
-    ${await rosterHtml(cid)}
+    ${rows.length ? rows.map(r => r.html).join('') : `<div class="empty">還沒有學生加入。按下面的「學員名單」加入學員的 email，或把班級代碼 <b>${esc(cls.code)}</b> 給學生。</div>`}
+    <a class="btn soft block" href="#/teacher?tab=roster&c=${cid}" style="margin-top:14px">學員名單（email）：加入或查看 ›</a>
   </div>`;
 };
 async function rosterHtml(cid) {
   const { data, error } = await sb.rpc('roster_list', { p_class: cid });
   const L = !error && Array.isArray(data) ? data : [];
   const waiting = L.filter(x => !x.joined).length;
-  return `<h2 style="margin-top:18px">學員名單（email）</h2>
+  return `<h2 style="margin-top:12px">學員的 email</h2>
     <div class="hint" style="font-size:16px">把報名學員的 email 貼進來。學員用這個 email 註冊或登入，就會<b>自動加入這班</b>，不用輸入代碼。</div>
     <form class="card" data-form="roster" data-cid="${cid}" style="display:flex;flex-direction:column;gap:8px">
       <textarea class="input" name="emails" rows="3" placeholder="一行一個，或用逗號隔開&#10;amy@gmail.com&#10;ben@yahoo.com.tw" style="font-size:16px"></textarea>
@@ -2389,22 +2390,55 @@ async function rosterHtml(cid) {
     <div class="card rosterlist">${L.map(x => `<div class="between rrow"><span><span class="rmail">${esc(x.email)}</span>${x.joined ? `<br><small>${esc(x.nickname || '')}</small>` : ''}</span>
       <span class="row" style="gap:6px;flex:none"><span class="badge ${x.joined ? '' : 'done'}">${x.joined ? '已加入' : '還沒登入'}</span>${x.joined ? '' : `<button class="link" data-act="roster-del" data-cid="${cid}" data-em="${esc(x.email)}" aria-label="從名單移除 ${esc(x.email)}">移除</button>`}</span></div>`).join('')}</div>` : ''}`;
 }
-function teacherClasses() {
+async function teacherClasses() {
   const d = new Date(); const iso = x => x.toISOString().slice(0, 10); const end = new Date(d.getTime() + 55 * 864e5);
-  return `<div class="sec"><h2>我的班級</h2>
-    ${S.teaching.length ? S.teaching.map(c => `<div class="card"><div class="between"><b>${esc(c.name)}</b><span class="badge" style="font-size:16px;letter-spacing:.12em">${esc(c.code)}</span></div><div class="hint">${esc(c.schedule || '')} · ${esc(c.starts_on || '')} 到 ${esc(c.ends_on || '')}</div>
+  const edit = qs().get('edit');
+  const rq = S.teaching.length ? await sb.from('class_roster').select('class_id,email') : { data: [] };
+  const mq = S.teaching.length ? await sb.from('class_members').select('class_id,user_id').in('class_id', S.teaching.map(c => c.id)) : { data: [] };
+  const rN = id => (rq.data || []).filter(x => x.class_id === id).length;
+  const mN = id => (mq.data || []).filter(x => x.class_id === id && x.user_id !== S.session.user.id).length;
+  const st = c => c.ends_on && c.ends_on < todayTW() ? '已結業' : (c.starts_on && c.starts_on > todayTW() ? '還沒開課' : '上課中');
+  const card = c => edit === c.id ? `<form class="card" data-form="edit-class" data-id="${c.id}" style="display:flex;flex-direction:column;gap:6px">
+      <b style="font-size:18px">修改班級</b>
+      <label class="lab" for="en">班級名稱</label><input class="input" id="en" name="name" value="${esc(c.name)}" required>
+      <label class="lab" for="ec">班級代碼</label><input class="input code" id="ec" name="code" value="${esc(c.code)}" maxlength="16" autocapitalize="characters" required>
+      <div class="hint" style="font-size:14px">改代碼不會影響已經加入的學員，只是之後要用新的代碼加入。</div>
+      <label class="lab" for="es">上課時間</label><input class="input" id="es" name="schedule" value="${esc(c.schedule || '')}">
+      <div class="grid2"><div><label class="lab" for="e1">開課</label><input class="input" id="e1" name="starts" type="date" value="${esc(c.starts_on || '')}" required></div>
+      <div><label class="lab" for="e2">結業</label><input class="input" id="e2" name="ends" type="date" value="${esc(c.ends_on || '')}" required></div></div>
+      <button class="btn block">儲存</button><a class="btn soft block" href="#/teacher?tab=classes">取消</a></form>`
+    : `<div class="card clscard">
+      <div class="between"><b style="font-size:19px">${esc(c.name)}</b><span class="badge ${st(c) === '已結業' ? 'done' : ''}">${st(c)}</span></div>
+      <div class="hint" style="font-size:15px">${c.schedule ? esc(c.schedule) + ' · ' : ''}${esc(c.starts_on || '')} 到 ${esc(c.ends_on || '')}</div>
+      <div class="hint" style="font-size:15px">班級代碼 <b class="codebig">${esc(c.code)}</b></div>
+      <a class="btn block" href="#/teacher?tab=roster&c=${c.id}">學員名單 · 已加入 ${mN(c.id)} 位${rN(c.id) ? `（登記 ${rN(c.id)} 個 email）` : ''} ›</a>
+      <a class="btn soft block" href="#/teacher?tab=classes&edit=${c.id}">修改名稱、代碼、日期</a>
       <div class="alumrow"><span><b>校友圈</b><br><span class="hint" style="font-size:14px">${c.alumni_open ? '已開放：這班結業後，同學可以進入校友圈' : '還沒開放：這班結業後，同學看不到校友圈'}</span></span><button class="btn ${c.alumni_open ? 'soft' : ''}" data-act="alum-open" data-id="${c.id}" data-v="${c.alumni_open ? '' : '1'}" style="min-height:40px;padding:0 14px;font-size:14px;white-space:nowrap">${c.alumni_open ? '關閉' : '開放'}</button></div>
-      ${S.member && S.member.class_id === c.id ? '' : `<button class="link" data-act="teacher-join" data-code="${esc(c.code)}">我也想用這個帳號加入練習</button>`}</div>`).join('') : '<div class="empty">還沒有班級</div>'}
+      ${S.member && S.member.class_id === c.id ? '' : `<button class="link" data-act="teacher-join" data-code="${esc(c.code)}">我也想用這個帳號加入練習</button>`}</div>`;
+  return `<div class="sec"><h2>我的班級</h2>
+    ${S.teaching.length ? S.teaching.map(card).join('') : '<div class="empty">還沒有班級。從下面建立第一個班。</div>'}
   </div>
   <form class="sec" data-form="new-class" style="padding-bottom:20px">
     <h2>建立新班級</h2>
-    <label class="lab" for="cn">班級名稱</label><input class="input" id="cn" name="name" placeholder="例如：2027 一月班" required>
-    <label class="lab" for="cs">上課時間</label><input class="input" id="cs" name="schedule" placeholder="例如：每週六上午">
+    <div class="steps3"><span class="on">1 建立班級</span><span>2 加入學員 email</span><span>3 學員登入就在班上</span></div>
+    <label class="lab" for="cn">班級名稱</label><input class="input" id="cn" name="name" placeholder="例如：MBSR 八週正念 2027 一月班" required>
+    <div class="hint" style="font-size:14px">學員會看到這個名稱，建議寫上課程和期別。</div>
+    <label class="lab" for="cc">班級代碼</label><input class="input code" id="cc" name="code" placeholder="例如：MBSR2701" maxlength="16" autocapitalize="characters" required>
+    <div class="hint" style="font-size:14px">英文字母和數字，4 到 16 個字，好記就好。名單上的學員不用輸入代碼；臨時報名的人才需要。</div>
+    <label class="lab" for="cs">上課時間</label><input class="input" id="cs" name="schedule" placeholder="例如：每週六上午 9:30">
     <div class="grid2"><div><label class="lab" for="c1">開課</label><input class="input" id="c1" name="starts" type="date" value="${iso(d)}" required></div>
     <div><label class="lab" for="c2">結業</label><input class="input" id="c2" name="ends" type="date" value="${iso(end)}" required></div></div>
     <div class="hint">結業之後，可以在班級卡片上選擇要不要開放校友圈。</div>
-    <button class="btn block" type="submit">建立班級</button>
+    <button class="btn block" type="submit">建立班級，下一步加入學員</button>
   </form>`;
+}
+async function teacherRoster(cid) {
+  const c = S.teaching.find(x => x.id === cid); if (!c) return '<div class="sec"><div class="empty">找不到這個班級</div></div>';
+  return `<div class="sec">
+    <a class="link" href="#/teacher?tab=classes" style="font-size:16px">‹ 回到班級</a>
+    <div class="card rostertop"><div class="hint" style="font-size:14px">正在加入學員到</div><b style="font-size:20px">${esc(c.name)}</b>
+      <div class="hint" style="font-size:15px">${esc(c.starts_on || '')} 到 ${esc(c.ends_on || '')} · 代碼 ${esc(c.code)}</div></div>
+    ${await rosterHtml(cid)}</div>`;
 }
 async function teacherAudio() {
   const { data } = await sb.from('audio_tracks').select('*').order('week').order('sort');
@@ -2697,9 +2731,13 @@ $app.addEventListener('submit', async e => {
       if (error) throw error;
       await loadMe(); go('#/teacher');
     } else if (kind === 'new-class') {
-      const { data, error } = await sb.rpc('create_class', { p_name: String(fd.get('name')).trim(), p_schedule: String(fd.get('schedule')).trim(), p_starts: fd.get('starts'), p_ends: fd.get('ends') });
+      const { data, error } = await sb.rpc('create_class', { p_name: String(fd.get('name')).trim(), p_schedule: String(fd.get('schedule')).trim(), p_starts: fd.get('starts'), p_ends: fd.get('ends'), p_code: String(fd.get('code') || '').trim() });
       if (error) throw error;
-      await loadMe(); toast('班級代碼：' + data.code); render();
+      await loadMe(); store.set('tc', data.id); toast('班級建好了，接著加入學員的 email'); go('#/teacher?tab=roster&c=' + data.id);
+    } else if (kind === 'edit-class') {
+      const { error } = await sb.rpc('update_class', { p_class: f.dataset.id, p_name: String(fd.get('name')), p_code: String(fd.get('code')), p_schedule: String(fd.get('schedule') || ''), p_starts: fd.get('starts'), p_ends: fd.get('ends') });
+      if (error) throw error;
+      await loadMe(); toast('改好了'); go('#/teacher?tab=classes');
     } else if (kind === 'ws') {
       const qa = [...f.querySelectorAll('textarea')]; const a = qa.map(t => t.value.trim());
       if (!a.some(v => v)) throw new Error('至少寫一題');
