@@ -769,3 +769,15 @@ button.dexstage{background:none;border:0;padding:0;font:inherit;color:inherit;cu
 .classpick .chip{min-height:40px;font-size:16px}
 .myclasses{display:flex;flex-direction:column;gap:10px}
 .badge.done{background:var(--mist);color:var(--ink2)}
+
+.alumtree{position:relative;margin:0 0 6px;border-radius:18px;overflow:hidden;background:#f1f0e2 center/cover no-repeat}
+.tmon{position:absolute;width:var(--ms);aspect-ratio:1;transform:translate(-50%,-84%);background:none;border:0;padding:0;cursor:pointer;animation:tbreath 4s ease-in-out infinite;animation-delay:var(--d)}
+.tmon img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 2px rgba(60,40,10,.25))}
+.tme{position:absolute;left:50%;top:-4px;z-index:2;box-shadow:0 1px 3px rgba(0,0,0,.2);transform:translateX(-50%);background:var(--teal-d,#4f706e);color:#fff;font-size:11px;border-radius:999px;padding:1px 6px;white-space:nowrap}
+@keyframes tbreath{0%,100%{transform:translate(-50%,-84%) scale(1)}50%{transform:translate(-50%,-84%) scale(1.04,.97)}}
+@media (prefers-reduced-motion:reduce){.tmon{animation:none}}
+.alumtreecap{font-size:15px;line-height:1.5;color:var(--ink2);margin:0 0 12px;text-align:center}
+.treemore{margin:0 0 8px}.treemore>b{display:block;font-size:16px;margin:4px 2px 6px}
+.treerow{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scroll-snap-type:x proximity}
+.treechip{flex:none;width:76px;display:flex;flex-direction:column;align-items:center;gap:2px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:6px 4px;cursor:pointer;scroll-snap-align:start}
+.treechip img{width:54px;height:54px;object-fit:contain}.treechip span{font-size:13px;max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}

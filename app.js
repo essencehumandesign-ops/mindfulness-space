@@ -1970,10 +1970,44 @@ async function moodView(seg, cid, alumni = false) {
     <div style="height:16px"></div>
   </div>`;
 }
+// ---------- 校友圈的老樹：這週有練習的校友，念獸回來坐在坐墊上 ----------
+const ALUM_TREE = { img: 'img/alumni-tree.jpg', ratio: '1122/1402', size: 15.5,
+  seats: [[21.9, 65.1], [77.9, 65.1], [13.5, 54.4], [86.5, 54.8], [21.2, 45.1], [78.8, 45.4], [36.4, 39.1], [63.5, 39.1]] };
+let ALT = [];
+async function alumTreeHtml() {
+  const { data, error } = await sb.rpc('alumni_tree');
+  ALT = !error && Array.isArray(data) ? data : [];
+  const T = ALUM_TREE, n = ALT.length;
+  const mons = ALT.slice(0, T.seats.length).map((x, k) => { const [l, t] = T.seats[k]; const c = x.creature;
+    const i = c ? creatureInfo(c) : null; const img = i && i.img ? i.img.replace(/^\//, '') : 'img/egg.png';
+    return `<button class="tmon ${x.mine ? 'me' : ''}" style="left:${l}%;top:${t}%;z-index:${Math.round(t)};--d:${(k % 4) * .6}s" data-act="alum-seat" data-i="${k}" aria-label="${esc(x.mine ? '你' : x.name)}，這週練習了 ${x.days} 天">
+      <img src="${esc(img)}" alt="" style="${c && c.golden ? 'filter:sepia(.5) saturate(2)' : ''}">${x.mine ? '<span class="tme">你</span>' : ''}</button>`; }).join('');
+  return `<div class="alumtree" style="aspect-ratio:${T.ratio};background-image:url(${T.img});--ms:${T.size}%" role="group" aria-label="校友的老樹">${mons}</div>
+    ${n > T.seats.length ? `<div class="treemore"><b>這週也回來練習的學長姐</b><div class="treerow">${ALT.slice(T.seats.length).map((x, j) => { const k = j + T.seats.length; const c = x.creature; const i = c ? creatureInfo(c) : null;
+        return `<button class="treechip" data-act="alum-seat" data-i="${k}"><img src="${esc(i && i.img ? i.img.replace(/^\//, '') : 'img/egg.png')}" alt=""><span>${esc(x.mine ? '你' : x.name)}</span></button>`; }).join('')}</div></div>` : ''}
+    <div class="alumtreecap">${n ? `這週有 <b>${n}</b> 位學長姐回到樹下練習。點一下念獸，看看是誰。` : '這週還沒有人回來坐。練習之後，你的念獸就會坐到樹下。'}${n && !ALT.some(x => x.mine) ? '<br>你練習之後（選「班上同學看得到」），你的念獸也會來坐。' : ''}</div>`;
+}
+function alumSeatSheet(k) {
+  const x = ALT[k]; if (!x) return;
+  const c = x.creature, i = c ? creatureInfo(c) : null;
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+    ${c ? creatureImg(c, 120, { full: true }) : ''}
+    <h3 id="sheet-h">${x.mine ? '你回來坐了' : esc(x.name)}</h3>
+    <div class="hint" style="font-size:16px;margin:0">${x.class_name ? esc(x.class_name) + ' · ' : ''}${i ? esc(i.name) + '陪著' : ''}</div>
+    <p style="font-size:18px;margin:0">這週練習了 <b>${x.days}</b> 天，一共 <b>${x.minutes}</b> 分鐘</p>
+    <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:center">${(x.types || []).map(t => `<span class="chip sm" style="pointer-events:none">${esc(typeName(t))}</span>`).join('')}</div>
+    ${x.mine ? '<div class="hint" style="font-size:16px">學長姐們也看得到你回來了 ♡</div>' : `<button class="btn block" data-wishto="${esc(x.user_id)}">送一句祝福給${esc(x.name)}</button>`}
+    <button class="btn soft block" data-sheet="close">關閉</button></div>`;
+  document.body.appendChild(o);
+  o.addEventListener('click', ev => {
+    if (ev.target.closest('[data-wishto]')) { o.remove(); return wishSheet(x.user_id, x.name); }
+    if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
+}
 async function alumniView(seg) {
   const sub = qs().get('s') || '';
   const fm = qs().get('f') === 'mine', base = '#/group?v=alumni' + (sub ? '&s=' + sub : '');
-  const subseg = `<div class="alumbanner"><img src="img/alumni-tree.jpg" alt="山丘上的老樹下，一圈坐墊等大家回來一起坐"></div><div class="segtabs sub"><a href="#/group?v=alumni${fm ? '&f=mine' : ''}" class="${sub ? '' : 'on'}">練習</a><a href="#/group?v=alumni&s=mood${fm ? '&f=mine' : ''}" class="${sub === 'mood' ? 'on' : ''}">心情</a></div>
+  const subseg = (await alumTreeHtml()) + `<div class="segtabs sub"><a href="#/group?v=alumni${fm ? '&f=mine' : ''}" class="${sub ? '' : 'on'}">練習</a><a href="#/group?v=alumni&s=mood${fm ? '&f=mine' : ''}" class="${sub === 'mood' ? 'on' : ''}">心情</a></div>
     <div class="alumfilter" role="group" aria-label="要看哪些人"><a href="${base}" class="chip ${fm ? '' : 'on'}" aria-pressed="${!fm}">全部校友</a><a href="${base}&f=mine" class="chip ${fm ? 'on' : ''}" aria-pressed="${fm}">只看我們班</a></div>`;
   if (sub === 'mood') return (await moodView(seg + subseg, null, true));
   seg = seg + subseg;
@@ -2474,6 +2508,7 @@ $app.addEventListener('click', async e => {
       break;
     }
     case 'logout': await sb.auth.signOut(); break;
+    case 'alum-seat': alumSeatSheet(Number(b.dataset.i)); break;
     case 'pick-class': { try { localStorage.setItem('ms_class', b.dataset.id); } catch {} await loadMe(); render(); break; }
     case 'pick': { const t = S.types.find(x => x.id === b.dataset.id); T.type = t.id; T.min = t.suggested_min; T.off = false; saveT(); rerender(); break; }
     case 'minus': T.min = step(T.min, -1); T.off = false; saveT(); retrack(); rerender(); break;
