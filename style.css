@@ -785,3 +785,5 @@ button.dexstage{background:none;border:0;padding:0;font:inherit;color:inherit;cu
 .treelist{width:100%;max-height:55vh;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
 .treeli{display:flex;align-items:center;gap:12px;min-height:56px;padding:4px 8px;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;font-size:17px;cursor:pointer;color:var(--ink)}
 .treeli img{width:44px;height:44px;object-fit:contain}.treeli b{flex:1;font-weight:500}.treeli span{color:var(--ink2);font-size:15px}
+.alumwelcome img{width:100%;max-height:42vh;object-fit:cover;object-position:top;border-radius:16px}
+.alumwelcome p{font-size:18px;line-height:1.6;margin:0;text-align:center}

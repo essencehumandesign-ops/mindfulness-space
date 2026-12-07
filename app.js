@@ -782,8 +782,25 @@ async function feedRaisin(id) {
 
 // ---------- 夥伴每天的問候 ----------
 const greetKey = () => 'greet.' + S.session.user.id;
+// 結業、老師開放校友圈後，第一次打開 App 出現一次
+function alumWelcome() {
+  store.set('alumwelcome.' + S.session.user.id, todayTW());
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet alumwelcome" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+    <img src="img/alumni-tree.jpg" alt="山丘上的老樹，樹下一圈坐墊">
+    <h3 id="sheet-h">恭喜結業 ♡</h3>
+    <p>學長姐們在老樹下等你。<br>想回來練習的時候，這裡一直都在。</p>
+    <div class="hint" style="font-size:15px">在「大家」裡面，多了一個「校友圈」。你練習之後，你的念獸也會回到樹下坐一下。</div>
+    <button class="btn block" data-go>去老樹下看看</button>
+    <button class="btn soft block" data-sheet="close">晚一點再去</button></div>`;
+  document.body.appendChild(o);
+  o.addEventListener('click', ev => {
+    if (ev.target.closest('[data-go]')) { o.remove(); return go('#/group?v=alumni'); }
+    if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
+}
 async function maybeGreet() {
   if (!store.get(tourKey(), null) || T.run !== 'idle' || document.getElementById('sheet') || document.getElementById('tour')) return;
+  if (S.alumni && !store.get('alumwelcome.' + S.session.user.id, null)) return alumWelcome();
   const today = todayTW();
   if (store.get(greetKey(), null) === today) return;
   const p = partner(); if (!p) return;
