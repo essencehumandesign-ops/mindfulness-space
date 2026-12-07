@@ -65,6 +65,8 @@ async function loadContent() {
 
 async function loadMe() {
   const uid = S.session.user.id;
+  // 老師用 email 登記過的班，登入就自動加入
+  try { const cr = await sb.rpc('claim_roster'); if (cr.data > 0) S.justClaimed = cr.data; } catch {}
   const [p, m, c] = await Promise.all([
     sb.from('profiles').select('*').eq('id', uid).single(),
     sb.from('class_members').select('class_id,nickname,classes(*)').eq('user_id', uid),
@@ -319,8 +321,9 @@ async function render() {
   if (!['teacher', 'teacher-key', 'join', 'tstudent'].includes(r) && !(r === 'group' && isTeacher) && !S.member && !isSolo()) r = isTeacher ? 'teacher' : 'join';
   if (isSolo() && ['course', 'ws', 'wsview', 'group', 'chat', 'forest'].includes(r)) r = 'today';
   if (r === '' ) r = 'today';
+  if (S.member && !S.profile.display_name && !isTeacher && !['me'].includes(r)) r = 'hello';
   const fn = routes[r] || routes.today;
-  try { const out = await fn(); if (out != null) show(out, !['join', 'teacher', 'teacher-key', 'tstudent', 'done', 'result'].includes(r), r); }
+  try { const out = await fn(); if (out != null) show(out, !['join', 'hello', 'teacher', 'teacher-key', 'tstudent', 'done', 'result'].includes(r), r); }
   catch (e) { show(`<div class="soon">出了點問題：${esc(niceErr(e))}<br><button class="btn" data-act="reload">再試一次</button></div>`); }
 }
 function show(html, nav = false, active = '') {
@@ -370,8 +373,21 @@ function viewLogin() {
     <button class="btn block" type="submit">${signup ? '註冊' : '登入'}</button>
     <button class="link" type="button" data-act="toggle-login">${signup ? '已經有帳號了？登入' : '第一次使用？建立帳號'}</button>
     ${signup ? '' : '<button class="link" type="button" data-act="forgot">忘記密碼</button>'}
+    <div class="ordiv"><span>或</span></div>
+    <button class="btn soft block" type="button" data-act="magic">不用密碼，寄登入連結到我的信箱</button>
+    <div class="hint" style="font-size:15px;text-align:center">填好 Email 再按。打開信、點連結就登入了，第一次用也可以。</div>
   </form>`;
 }
+
+// ---------- 老師用 email 登記、自動加入班級的學員：第一次進來先取個稱呼 ----------
+routes.hello = () => `
+  <div class="band center"><img class="logo big" src="img/logo.png" alt="mindfulness space 正念空間"><h1>歡迎來到${esc(S.klass ? S.klass.name : '正念課程')}</h1><div class="sub">老師已經幫你加入班級了 ♡</div></div>
+  <form class="form" data-form="hello">
+    <label class="lab" for="hn">同學要怎麼稱呼你？</label>
+    <input class="input" id="hn" name="n" maxlength="12" placeholder="例如：小雨" required style="font-size:19px">
+    <div class="hint" style="font-size:16px">之後可以在「我的頁面」改。</div>
+    <button class="btn block" type="submit">開始練習</button>
+  </form>`;
 
 // ---------- join a class ----------
 routes.join = () => S.member ? `
@@ -2345,9 +2361,23 @@ routes.teacher = async () => {
   return head + `<div class="sec">
     ${hint('tstudents', '每位學生這週練了多少、最近一次是哪天。超過 4 天沒練習的會用橘色標出來，可以傳個訊息關心一下。點學生看完整紀錄。')}
     <div class="grid2"><div class="card"><div class="hint">本週全班</div><b style="font-size:24px">${weekTotal}</b> 分鐘</div><div class="card"><div class="hint">今天練習</div><b style="font-size:24px">${todayN}</b>／${mems.length} 位</div></div>
-    ${rows.length ? rows.map(r => r.html).join('') : `<div class="empty">還沒有學生加入。把班級代碼 <b>${esc(cls.code)}</b> 給學生吧。</div>`}
+    ${rows.length ? rows.map(r => r.html).join('') : `<div class="empty">還沒有學生加入。把學員的 email 加到下面的名單，或把班級代碼 <b>${esc(cls.code)}</b> 給學生。</div>`}
+    ${await rosterHtml(cid)}
   </div>`;
 };
+async function rosterHtml(cid) {
+  const { data, error } = await sb.rpc('roster_list', { p_class: cid });
+  const L = !error && Array.isArray(data) ? data : [];
+  const waiting = L.filter(x => !x.joined).length;
+  return `<h2 style="margin-top:18px">學員名單（email）</h2>
+    <div class="hint" style="font-size:16px">把報名學員的 email 貼進來。學員用這個 email 註冊或登入，就會<b>自動加入這班</b>，不用輸入代碼。</div>
+    <form class="card" data-form="roster" data-cid="${cid}" style="display:flex;flex-direction:column;gap:8px">
+      <textarea class="input" name="emails" rows="3" placeholder="一行一個，或用逗號隔開&#10;amy@gmail.com&#10;ben@yahoo.com.tw" style="font-size:16px"></textarea>
+      <button class="btn block">加到名單</button></form>
+    ${L.length ? `<div class="hint" style="font-size:15px">名單上 ${L.length} 位，${waiting ? `<b>${waiting} 位還沒登入</b>` : '都已經加入了'}</div>
+    <div class="card rosterlist">${L.map(x => `<div class="between rrow"><span><span class="rmail">${esc(x.email)}</span>${x.joined ? `<br><small>${esc(x.nickname || '')}</small>` : ''}</span>
+      <span class="row" style="gap:6px;flex:none"><span class="badge ${x.joined ? '' : 'done'}">${x.joined ? '已加入' : '還沒登入'}</span>${x.joined ? '' : `<button class="link" data-act="roster-del" data-cid="${cid}" data-em="${esc(x.email)}" aria-label="從名單移除 ${esc(x.email)}">移除</button>`}</span></div>`).join('')}</div>` : ''}`;
+}
 function teacherClasses() {
   const d = new Date(); const iso = x => x.toISOString().slice(0, 10); const end = new Date(d.getTime() + 55 * 864e5);
   return `<div class="sec"><h2>我的班級</h2>
@@ -2536,6 +2566,15 @@ $app.addEventListener('click', async e => {
     case 'claim': { const { data, error } = await sb.rpc('claim_task', { p_task: b.dataset.id }); if (error) toast(niceErr(error)); else { toast('拿到 ' + data + ' 顆蛋，已放進籃子'); render(); } break; }
     case 'replay-tour': store.set(tourKey(), null); store.set('tour.replay', 1); go('#/today'); break;
     case 'toggle-login': loginMode = loginMode === 'login' ? 'signup' : 'login'; loginMsg = ''; show(viewLogin()); break;
+    case 'magic': {
+      const em = document.getElementById('em').value.trim();
+      if (!em || !em.includes('@')) { toast('請先填上 Email'); break; }
+      b.disabled = true;
+      const { error } = await sb.auth.signInWithOtp({ email: em, options: { emailRedirectTo: location.origin + location.pathname } });
+      b.disabled = false;
+      if (error) { toast(niceErr(error)); break; }
+      loginMsg = `<div class="ok">登入連結已經寄到 <b>${esc(em)}</b>。打開信、點裡面的連結就好。<br>沒看到的話，看一下垃圾信件匣。</div>`; show(viewLogin()); break;
+    }
     case 'forgot': {
       const em = document.getElementById('em').value.trim();
       if (!em) { toast('請先填上 Email'); break; }
@@ -2544,6 +2583,7 @@ $app.addEventListener('click', async e => {
       break;
     }
     case 'logout': await sb.auth.signOut(); break;
+    case 'roster-del': { const { error } = await sb.rpc('roster_remove', { p_class: b.dataset.cid, p_email: b.dataset.em }); if (error) toast(niceErr(error)); else render(); break; }
     case 'alum-all': alumAllSheet(); break;
     case 'alum-seat': alumSeatSheet(Number(b.dataset.i)); break;
     case 'pick-class': { try { localStorage.setItem('ms_class', b.dataset.id); } catch {} await loadMe(); render(); break; }
@@ -2633,6 +2673,15 @@ $app.addEventListener('submit', async e => {
       const v = String(fd.get('v') || '').trim(); if (!v) throw new Error('寫一句話，或點一個例子');
       const { error } = await sb.from('weekly_intentions').upsert({ user_id: S.session.user.id, week_start: weekStart(todayTW()), intention: v });
       if (error) throw error; toast('這週就帶著它練習吧'); render();
+    } else if (kind === 'roster') {
+      const t = String(fd.get('emails') || '').trim(); if (!t) throw new Error('先貼上學員的 email');
+      const { data, error } = await sb.rpc('roster_add', { p_class: f.dataset.cid, p_emails: t }); if (error) throw error;
+      toast(data ? `加了 ${data} 位到名單` : '這些 email 已經在名單上了'); render();
+    } else if (kind === 'hello') {
+      const { data, error } = await sb.rpc('set_my_name', { p_name: String(fd.get('n')) });
+      if (error) throw error;
+      S.profile.display_name = data; if (S.member) S.member.nickname = data;
+      toast('歡迎！籃子裡有 3 顆蛋等你孵'); go('#/today');
     } else if (kind === 'myname') {
       const { data, error } = await sb.rpc('set_my_name', { p_name: String(fd.get('n')) });
       if (error) throw error;

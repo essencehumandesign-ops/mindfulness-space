@@ -787,3 +787,7 @@ button.dexstage{background:none;border:0;padding:0;font:inherit;color:inherit;cu
 .treeli img{width:44px;height:44px;object-fit:contain}.treeli b{flex:1;font-weight:500}.treeli span{color:var(--ink2);font-size:15px}
 .alumwelcome img{width:100%;max-height:42vh;object-fit:cover;object-position:top;border-radius:16px}
 .alumwelcome p{font-size:18px;line-height:1.6;margin:0;text-align:center}
+.rosterlist{display:flex;flex-direction:column;gap:0;padding:4px 14px}
+.rrow{min-height:52px;border-bottom:1px solid var(--line);gap:8px}.rrow:last-child{border-bottom:0}
+.rmail{font-size:15px;word-break:break-all}.rrow small{color:var(--ink2);font-size:14px}
+.ordiv{display:flex;align-items:center;gap:10px;color:var(--ink2);font-size:15px;margin:6px 0}.ordiv::before,.ordiv::after{content:"";flex:1;height:1px;background:var(--line)}
