@@ -805,3 +805,10 @@ button.dexstage{background:none;border:0;padding:0;font:inherit;color:inherit;cu
 .lockbtn span{font-size:14px;font-weight:700;color:var(--ink2)}.lockbtn.on{background:#eef2f1;border-color:var(--line2)}
 a.treemorebtn{display:flex;align-items:center;justify-content:center;text-decoration:none;text-align:center;padding:0 12px}
 .relwarn{display:flex;flex-direction:column;gap:4px;text-align:left;font-size:16px;line-height:1.6;background:#fdf3dc;border:1px solid #efd9a6;border-radius:14px;padding:12px 14px}.relwarn b{color:#8a5a14}
+.sociallinks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.soc{min-width:0}
+.soc{display:flex;align-items:center;gap:10px;min-height:64px;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:16px;text-decoration:none;color:var(--ink)}
+.soc span:last-child{display:flex;flex-direction:column;min-width:0}.soc b{font-size:16px}.soc small{font-size:12px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.socic{flex:none;width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#fff}
+.soc.web .socic{background:var(--teal-d,#4f706e)}.soc.line .socic{background:#06c755}.soc.ig .socic{background:linear-gradient(45deg,#f58529,#dd2a7b,#8134af)}.soc.fb .socic{background:#1877f2}
+.coursecta{display:flex;flex-direction:column;gap:8px;border-left:4px solid var(--gold)}
+.soc.mail{grid-column:1/-1}.soc.mail .socic{background:#b58a4a}

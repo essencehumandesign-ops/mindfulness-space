@@ -347,6 +347,18 @@ function navBar(a) {
 const STATES = [[1, '很緊繃'], [2, '有點緊'], [3, '還好'], [4, '放鬆'], [5, '很平靜']];
 const stateName = v => (STATES.find(x => x[0] === v) || [])[1] || '';
 const stateRow = (act, cur) => `<div class="stateRow">${STATES.map(([v, l]) => `<button type="button" class="stateBtn s${v} ${cur === v ? 'on' : ''}" aria-pressed="${cur === v}" data-act="${act}" data-v="${v}"><i></i><span>${l}</span></button>`).join('')}</div>`;
+const SOCIAL = [
+  ['web', '官方網站', 'https://mindfulness-space.com/', '課程報名'],
+  ['line', 'LINE', 'https://line.me/ti/p/HLZmRWNxm4', '直接問我們'],
+  ['ig', 'Instagram', 'https://www.instagram.com/mindfulness.space.tw/', '追蹤我們'],
+  ['fb', 'Facebook', 'https://www.facebook.com/mindfulness.space.tw/', '粉絲專頁'],
+  ['mail', 'Email 聯絡我們', 'mailto:mindfulnessspace.tw@gmail.com', 'mindfulnessspace.tw@gmail.com']];
+const SOC_ICON = {
+  web: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+  line: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.6 2 11c0 3.9 3.5 7.2 8.3 7.9.3.1.8.2.9.5.1.3.1.7 0 1l-.1.9c0 .3-.2 1 .9.5s5.8-3.4 7.9-5.9C21.4 14.3 22 12.7 22 11c0-4.4-4.5-8-10-8z"/></svg>',
+  ig: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>',
+  mail: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
+  fb: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M14 8h3V4h-3c-2.8 0-4.5 1.8-4.5 4.6V11H7v4h2.5v6h4v-6H16l.5-4h-3V8.8c0-.5.3-.8.5-.8z"/></svg>' };
 const WISHES = ['願你平安', '願你今天輕鬆一點', '願你好好休息', '願你對自己溫柔', '願你感覺被陪伴', '願你健康'];
 const ATT_SAY = {
   nonjudging: '只是看見，不用打分數。今天的你，剛剛好。', patience: '慢慢來，山也是一點一點長高的。',
@@ -1234,6 +1246,11 @@ routes.me = async () => {
     <a class="helplink" href="#/help"><b>需要支持的時候</b><span>心理支持專線、練習時情緒太強烈怎麼辦</span></a>
     <h2>練習提醒</h2>
     <a class="helplink" href="#/remind"><b>練習提醒與正念鐘</b><span>每天提醒練習、一天中隨機響幾次的正念鐘</span></a>
+    ${isSolo() ? `<div class="card coursecta"><b style="font-size:18px">想跟老師和同學一起練習？</b>
+      <div style="font-size:16px;line-height:1.6;color:var(--ink2)">正念空間的八週正念課程，每週和老師、同學一起練習。報名後，你的念獸和紀錄都會留著。</div>
+      <a class="btn block" href="https://mindfulness-space.com/" target="_blank" rel="noopener">看課程介紹 ›</a></div>` : ''}
+    <h2>關注正念空間</h2>
+    <div class="sociallinks">${SOCIAL.map(([k, l, u, sub]) => `<a class="soc ${k}" href="${u}" target="_blank" rel="noopener"><span class="socic" aria-hidden="true">${SOC_ICON[k]}</span><span><b>${l}</b><small>${sub}</small></span></a>`).join('')}</div>
     <h2>其他</h2>
     <a class="btn soft block" href="#/rules">怎麼養念獸（規則）</a>
     <button class="btn soft block" data-act="replay-tour">重看操作教學</button>
