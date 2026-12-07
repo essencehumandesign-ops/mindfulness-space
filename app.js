@@ -74,6 +74,7 @@ async function loadMe() {
   S.profile = p.data;
   const mem = (m.data || []).filter(x => x.classes).sort((a, b) => String(b.classes.starts_on).localeCompare(String(a.classes.starts_on)));
   S.member = mem[0] || null; S.klass = S.member ? S.member.classes : null;
+  S.alumni = mem.some(x => x.classes.alumni_open && x.classes.ends_on && x.classes.ends_on < todayTW());
   S.teaching = c.data || [];
 }
 
@@ -231,6 +232,32 @@ function bell() {
     o.connect(v).connect(audio.destination); o.start(t0 + d); o.stop(t0 + d + 4.1);
   }));
 }
+
+// 計時器結束的鐘聲：做成一段「無聲＋最後幾秒鐘聲」的音檔，用媒體播放。
+// 這樣手機螢幕關掉、切到別的 App 時，時間到了也會響。
+let timerEl = null, timerUrl = null;
+function buildTrack(sec) {
+  const sr = sec <= 3600 ? 4000 : 2000, tail = 14, n = Math.ceil((sec + tail) * sr);
+  const buf = new ArrayBuffer(44 + n), v = new DataView(buf), w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+  const d = new Uint8Array(buf, 44); d.fill(128);
+  const parts = sr >= 4000 ? [[528, .5], [1056, .18], [1584, .08]] : [[528, .55], [792, .12]];
+  for (const off of [0, 3, 6]) { const st = Math.floor((sec + off) * sr), len = Math.floor(5 * sr);
+    for (let i = 0; i < len && st + i < n; i++) { const t = i / sr, env = Math.min(1, t / .02) * Math.exp(-t * 1.1);
+      let x = 0; for (const [f, g] of parts) x += g * Math.sin(2 * Math.PI * f * t); const k = st + i; d[k] = Math.max(0, Math.min(255, d[k] + Math.round(x * env * 110))); } }
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+function retrack() { if (T.run === 'on') startTrack(); else if (T.run === 'paused') stopTrack(); }
+function stopTrack() { try { if (timerEl) { timerEl.pause(); timerEl.removeAttribute('src'); timerEl.load(); } } catch {} if (timerUrl) URL.revokeObjectURL(timerUrl); timerEl = null; timerUrl = null; }
+function startTrack() {
+  stopTrack(); if (T.off || !T.bell || T.run !== 'on') return;
+  const left = T.min * 60 - elapsed(); if (left <= 0) return;
+  try { timerUrl = buildTrack(left); timerEl = new Audio(timerUrl); timerEl.setAttribute('playsinline', ''); timerEl.preload = 'auto';
+    timerEl.play().catch(() => stopTrack());
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: '正念計時中', artist: '正念空間', album: T.min + ' 分鐘' });
+  } catch { stopTrack(); }
+}
 async function keepAwake(on) {
   try {
     if (on && 'wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => wake = null); }
@@ -245,7 +272,7 @@ function startTick() {
     const sec = elapsed();
     if (T.run === 'on' && !T.off && !T.alerted && sec >= T.min * 60) {
       T.alerted = true; saveT();
-      if (T.bell) bell();
+      if (T.bell && !(timerEl && !timerEl.paused)) bell();
       if (T.buzz && navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]);
     }
     const clock = document.getElementById('clock');
@@ -1877,7 +1904,7 @@ routes.group = async () => {
   }
   if (!S.klass) return go('#/join');
   const cid = S.klass.id;
-  const alumniMe = !!(S.klass.ends_on && S.klass.ends_on < todayTW());
+  const alumniMe = !!S.alumni;
   const v = qs().get('v') || '';
   const tabs = [['', '練習分享'], ['mood', '心情分享']].concat(alumniMe ? [['alumni', '校友圈']] : []);
   const seg = `<div class="segtabs" style="grid-template-columns:repeat(${tabs.length},1fr)">${tabs.map(([k, l]) => `<a href="#/group${k ? '?v=' + k : ''}" class="${v === k ? 'on' : ''}">${l}</a>`).join('')}</div>`;
@@ -2145,6 +2172,7 @@ function teacherClasses() {
   const d = new Date(); const iso = x => x.toISOString().slice(0, 10); const end = new Date(d.getTime() + 55 * 864e5);
   return `<div class="sec"><h2>我的班級</h2>
     ${S.teaching.length ? S.teaching.map(c => `<div class="card"><div class="between"><b>${esc(c.name)}</b><span class="badge" style="font-size:16px;letter-spacing:.12em">${esc(c.code)}</span></div><div class="hint">${esc(c.schedule || '')} · ${esc(c.starts_on || '')} 到 ${esc(c.ends_on || '')}</div>
+      <div class="alumrow"><span><b>校友圈</b><br><span class="hint" style="font-size:14px">${c.alumni_open ? '已開放：這班結業後，同學可以進入校友圈' : '還沒開放：這班結業後，同學看不到校友圈'}</span></span><button class="btn ${c.alumni_open ? 'soft' : ''}" data-act="alum-open" data-id="${c.id}" data-v="${c.alumni_open ? '' : '1'}" style="min-height:40px;padding:0 14px;font-size:14px;white-space:nowrap">${c.alumni_open ? '關閉' : '開放'}</button></div>
       ${S.member && S.member.class_id === c.id ? '' : `<button class="link" data-act="teacher-join" data-code="${esc(c.code)}">我也想用這個帳號加入練習</button>`}</div>`).join('') : '<div class="empty">還沒有班級</div>'}
   </div>
   <form class="sec" data-form="new-class" style="padding-bottom:20px">
@@ -2153,7 +2181,7 @@ function teacherClasses() {
     <label class="lab" for="cs">上課時間</label><input class="input" id="cs" name="schedule" placeholder="例如：每週六上午">
     <div class="grid2"><div><label class="lab" for="c1">開課</label><input class="input" id="c1" name="starts" type="date" value="${iso(d)}" required></div>
     <div><label class="lab" for="c2">結業</label><input class="input" id="c2" name="ends" type="date" value="${iso(end)}" required></div></div>
-    <div class="hint">結業日之後，學生會自動進入校友圈。</div>
+    <div class="hint">結業之後，可以在班級卡片上選擇要不要開放校友圈。</div>
     <button class="btn block" type="submit">建立班級</button>
   </form>`;
 }
@@ -2280,6 +2308,8 @@ $app.addEventListener('click', async e => {
       const { error } = await sb.from('audio_tracks').delete().eq('id', b.dataset.id); if (error) toast(niceErr(error)); else { toast('刪除了'); render(); } break; }
     case 'bag': bagSheet(); break;
     case 'raisin': if (Date.now() - (window.__raisinDragged || 0) < 400) break; raisinSheet(); break;
+    case 'alum-open': { const { error } = await sb.rpc('set_alumni_open', { p_class: b.dataset.id, p_open: !!b.dataset.v });
+      if (error) toast(niceErr(error)); else { await loadMe(); toast(b.dataset.v ? '已開放，這班結業後同學就能進入校友圈' : '已關閉校友圈'); rerender(); } break; }
     case 'dex-st': stageSheet(b.dataset.id); break;
     case 'dex-v': dexSheet(b.dataset.id); break;
     case 'att-info': { const a = S.att[b.dataset.id]; const vs = Object.values(S.variants).filter(v => v.attitude === a.id && DEX && DEX.seen[v.id]);
@@ -2329,28 +2359,28 @@ $app.addEventListener('click', async e => {
     }
     case 'logout': await sb.auth.signOut(); break;
     case 'pick': { const t = S.types.find(x => x.id === b.dataset.id); T.type = t.id; T.min = t.suggested_min; T.off = false; saveT(); rerender(); break; }
-    case 'minus': T.min = step(T.min, -1); T.off = false; saveT(); rerender(); break;
-    case 'plus': T.min = step(T.min, 1); T.off = false; saveT(); rerender(); break;
-    case 'off': T.off = !T.off; saveT(); rerender(); break;
-    case 'bell': T.bell = !T.bell; saveT(); rerender(); break;
+    case 'minus': T.min = step(T.min, -1); T.off = false; saveT(); retrack(); rerender(); break;
+    case 'plus': T.min = step(T.min, 1); T.off = false; saveT(); retrack(); rerender(); break;
+    case 'off': T.off = !T.off; saveT(); retrack(); rerender(); break;
+    case 'bell': T.bell = !T.bell; saveT(); retrack(); rerender(); break;
     case 'buzz': T.buzz = !T.buzz; saveT(); rerender(); if (T.buzz && !navigator.vibrate) toast('這支手機的瀏覽器不支援震動（iPhone 不支援）'); break;
     case 'test-bell': unlockAudio(); bell(); if (navigator.vibrate) navigator.vibrate(300); break;
     case 'start':
       if (T.type === 'custom' && !T.custom.trim()) { toast('先幫自訂練習取個名字'); document.getElementById('cname')?.focus(); break; }
       if (!b.dataset.checked) { unlockAudio(); preCheckSheet(); break; }
       unlockAudio(); T.run = 'on'; T.startedAt = Date.now(); T.pausedTotal = 0; T.pausedAt = null; T.alerted = false; saveT();
-      keepAwake(true); startTick(); rerender(); break;
+      startTrack(); keepAwake(true); startTick(); rerender(); break;
     case 'pause':
-      if (T.run === 'on') { T.run = 'paused'; T.pausedAt = Date.now(); }
-      else { T.pausedTotal += Date.now() - T.pausedAt; T.pausedAt = null; T.run = 'on'; unlockAudio(); }
+      if (T.run === 'on') { T.run = 'paused'; T.pausedAt = Date.now(); try { timerEl && timerEl.pause(); } catch {} }
+      else { T.pausedTotal += Date.now() - T.pausedAt; T.pausedAt = null; T.run = 'on'; unlockAudio(); if (timerEl) timerEl.play().catch(() => {}); else startTrack(); }
       saveT(); updateTimerUI(); break;
     case 'cancel':
       if (!confirm('取消這次計時？（不會記錄）')) break;
-      T.run = 'idle'; saveT(); keepAwake(false); rerender(); break;
+      T.run = 'idle'; saveT(); stopTrack(); keepAwake(false); rerender(); break;
     case 'finish': {
       const sec = elapsed();
       D = { type: T.type, custom: T.custom, planned: T.off ? null : T.min, timedSec: sec, min: Math.max(1, Math.round(sec / 60)), note: '', vis: 'class', pre: T.pre || null }; T.pre = null;
-      store.set('pending', D); T.run = 'idle'; saveT(); keepAwake(false); go('#/done'); break;
+      store.set('pending', D); T.run = 'idle'; saveT(); stopTrack(); keepAwake(false); go('#/done'); break;
     }
     case 'direct': {
       const t = S.types.find(x => x.id === T.type);
