@@ -250,12 +250,25 @@ function buildTrack(sec) {
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
 }
 function retrack() { if (T.run === 'on') startTrack(); else if (T.run === 'paused') stopTrack(); }
+function togglePause() {
+  if (T.run === 'on') { T.run = 'paused'; T.pausedAt = Date.now(); try { timerEl && timerEl.pause(); } catch {} }
+  else if (T.run === 'paused') { T.pausedTotal += Date.now() - T.pausedAt; T.pausedAt = null; T.run = 'on'; unlockAudio();
+    if (timerEl && !timerEl.ended) timerEl.play().catch(() => {}); else startTrack(); }
+  saveT(); try { updateTimerUI(); } catch {}
+}
 function stopTrack() { try { if (timerEl) { timerEl.pause(); timerEl.removeAttribute('src'); timerEl.load(); } } catch {} if (timerUrl) URL.revokeObjectURL(timerUrl); timerEl = null; timerUrl = null; }
 function startTrack() {
   stopTrack(); if (T.off || !T.bell || T.run !== 'on') return;
   const left = T.min * 60 - elapsed(); if (left <= 0) return;
   try { timerUrl = buildTrack(left); timerEl = new Audio(timerUrl); timerEl.setAttribute('playsinline', ''); timerEl.preload = 'auto';
+    // 鐘聲響完就收掉，不讓鎖定畫面的播放器停在那裡、或重播一次
+    timerEl.addEventListener('ended', () => { T.alerted = true; saveT(); stopTrack(); if ('mediaSession' in navigator) { try { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } catch {} } });
     timerEl.play().catch(() => stopTrack());
+    if ('mediaSession' in navigator) { try {
+      navigator.mediaSession.setActionHandler('pause', () => { if (T.run === 'on') togglePause(); });
+      navigator.mediaSession.setActionHandler('play', () => { if (T.run === 'paused') togglePause(); });
+      ['seekbackward', 'seekforward', 'seekto', 'previoustrack', 'nexttrack'].forEach(a => { try { navigator.mediaSession.setActionHandler(a, null); } catch {} });
+    } catch {} }
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: '正念計時中', artist: '正念空間', album: T.min + ' 分鐘' });
   } catch { stopTrack(); }
 }
@@ -2462,10 +2475,7 @@ $app.addEventListener('click', async e => {
       if (!b.dataset.checked) { unlockAudio(); preCheckSheet(); break; }
       unlockAudio(); T.run = 'on'; T.startedAt = Date.now(); T.pausedTotal = 0; T.pausedAt = null; T.alerted = false; saveT();
       startTrack(); keepAwake(true); startTick(); rerender(); break;
-    case 'pause':
-      if (T.run === 'on') { T.run = 'paused'; T.pausedAt = Date.now(); try { timerEl && timerEl.pause(); } catch {} }
-      else { T.pausedTotal += Date.now() - T.pausedAt; T.pausedAt = null; T.run = 'on'; unlockAudio(); if (timerEl) timerEl.play().catch(() => {}); else startTrack(); }
-      saveT(); updateTimerUI(); break;
+    case 'pause': togglePause(); break;
     case 'cancel':
       if (!confirm('取消這次計時？（不會記錄）')) break;
       T.run = 'idle'; saveT(); stopTrack(); keepAwake(false); rerender(); break;
