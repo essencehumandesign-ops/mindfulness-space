@@ -518,7 +518,8 @@ routes.today = async () => {
       <div class="orbwrap"><div class="orb" id="orb"><div class="clock" id="clock">00:00</div><div class="what" id="what"></div><div class="state" id="state"></div></div>${partner() ? `<div class="buddy" id="buddy" aria-hidden="true">${creatureImg(partner(), 64, { full: true, bare: true })}<span class="buddy-say" id="buddy-say"></span></div>` : ''}</div>
       <div><div class="bandtext" id="bandtext"></div><div class="btnrow" id="tbtns"></div></div>
     </div>
-    ${T.run === 'idle' ? '<button class="spacepill" data-act="space">需要停一下嗎？<b>跟著引導做三分鐘呼吸空間 ›</b></button>' : ''}
+    ${T.run === 'idle' ? `<button class="spacepill" data-act="space">需要停一下嗎？<b>跟著引導做三分鐘呼吸空間 ›</b></button>
+    ${VOICE.ok ? `<button class="voicerow" data-act="voice-toggle" role="switch" aria-checked="${VOICE.on()}"><span>🔈 語音引導<small>${VOICE.on() ? '練習時會有聲音說明步驟' : '只看文字、聽鐘聲'}</small></span><i class="sw ${VOICE.on() ? 'on' : ''}"></i></button>` : ''}` : ''}
   </div>
   <div class="sec">
     ${a2hsBanner()}
@@ -1481,11 +1482,11 @@ function nestScene(nests) {
     const fx = ox - rx - 30, fw = 2 * rx + 60, fh = ry + 70;
     return `<div class="negg ${p >= 30 ? 'near' : ''}" style="left:${cq(ox)};top:${cq(base)}"><img src="img/${p >= 20 ? 'egg-crack-nest' : 'egg-nest'}.png" alt="" ${e.golden ? 'style="filter:sepia(.6) saturate(2.2) drop-shadow(0 .8cqw .8cqw rgba(60,40,10,.35))"' : ''}></div>
       <div class="nfront" aria-hidden="true" style="left:${cq(fx)};top:${cq(oy)};width:${cq(fw)};height:${cq(fh)};background-position:${cq(-fx)} ${cq(-oy)};--rx:${cq(rx)};--ry:${cq(ry)}"></div>
-      <span class="negg-v" style="left:${cq(ox)};top:${cq(base + 8)}">${Math.floor(p)}／40</span>`;
+      <span class="negg-v" style="left:${cq(ox)};top:${cq(base + 8)}"><b>${esc(t.name_zh)}</b> ${Math.floor(p)}／40</span>`;
   }).join('');
   const basketN = S.eggs.filter(x => x.status === 'basket').length;
   const pills = basketN ? S.types.filter(t => !nests.find(x => x.nest_practice_type === t.id) && S.nestOpen && S.nestOpen[t.id]).map(t => { const [ox, oy, , ry] = NEST_O[t.id];
-    return `<span class="nplace" style="left:${cq(ox)};top:${cq(oy + ry * .2)}">＋ 放蛋</span>`; }).join('') : '';
+    return `<span class="nplace" style="left:${cq(ox)};top:${cq(oy + ry * .2)}">＋ 放蛋<small>${esc(t.name_zh)}</small></span>`; }).join('') : '';
   const hits = S.types.map(t => { const [x, y, w, h] = NEST_HIT[t.id]; const e = nests.find(z => z.nest_practice_type === t.id);
     return `<button class="nhit" data-act="nest" data-id="${t.id}" aria-label="${esc(t.name_zh)}巢${e ? '，' + Math.floor(e.progress_min) + '／40 分鐘' : '，空巢'}" style="left:${cq(x)};top:${cq(y)};width:${cq(w)};height:${cq(h)}"></button>`; }).join('');
   const flies = [[160, 470], [330, 455], [205, 560], [355, 520], [120, 430], [290, 585], [250, 420], [345, 600]]
@@ -2663,6 +2664,7 @@ $app.addEventListener('click', async e => {
     case 'me-partner': partnerSheet(); break;
     case 'tog-new': togetherSheet(); break;
     case 'space': guidedSpace(); break;
+    case 'voice-toggle': { const nv = VOICE.on() ? 0 : 1; store.set('spaceVoice', nv); if (!nv) VOICE.stop(); else { unlockAudio(); VOICE.say('語音引導，打開了。'); } rerender(); break; }
     case 'int-open': if (!INT) await intentionLine(); intentSheet(); break;
     case 'int-noticed': { const { error } = await sb.from('weekly_intentions').update({ noticed: b.dataset.v }).eq('user_id', S.session.user.id).eq('week_start', b.dataset.w);
       if (error) toast(niceErr(error)); else { toast(b.dataset.v === 'not_really' ? '沒關係，這週再試試看 ♡' : '真好，看見了 ♡'); render(); } break; }
