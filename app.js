@@ -370,13 +370,18 @@ function teacherBioSheet() {
   document.body.appendChild(o);
   o.addEventListener('click', ev => { if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
 }
+// 開新一期八週課程時，只要改這兩個網址
+const UPCOMING_LINK = 'https://mindfulness-space.com/upcoming/';
+const MBSR_SIGNUP_LINK = 'https://mindfulness-space.com/mbsr-20270312/';
 const SOCIAL = [
-  ['web', '官方網站', 'https://mindfulness-space.com/', '課程報名'],
+  ['new', '最新開課', UPCOMING_LINK, '工作坊、八週課程'],
+  ['web', '官方網站', 'https://mindfulness-space.com/', '正念空間'],
   ['line', 'LINE', 'https://line.me/ti/p/HLZmRWNxm4', '直接問我們'],
   ['ig', 'Instagram', 'https://www.instagram.com/mindfulness.space.tw/', '追蹤我們'],
   ['fb', 'Facebook', 'https://www.facebook.com/mindfulness.space.tw/', '粉絲專頁'],
   ['mail', 'Email 聯絡我們', 'mailto:mindfulnessspace.tw@gmail.com', 'mindfulnessspace.tw@gmail.com']];
 const SOC_ICON = {
+  new: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13.5l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3z"/></svg>',
   web: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
   line: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.6 2 11c0 3.9 3.5 7.2 8.3 7.9.3.1.8.2.9.5.1.3.1.7 0 1l-.1.9c0 .3-.2 1 .9.5s5.8-3.4 7.9-5.9C21.4 14.3 22 12.7 22 11c0-4.4-4.5-8-10-8z"/></svg>',
   ig: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>',
@@ -1272,7 +1277,7 @@ routes.me = async () => {
     ${isSolo() ? `<div class="card coursecta"><b style="font-size:18px">想跟老師和同學一起練習？</b>
       <div style="font-size:16px;line-height:1.6;color:var(--ink2)">正念空間的八週正念課程，每週和老師、同學一起練習。報名後，你的念獸和紀錄都會留著。</div>
       ${teacherStrip().replace('你的老師', '帶領老師')}
-      <a class="btn block" href="https://mindfulness-space.com/" target="_blank" rel="noopener">看課程介紹 ›</a></div>` : ''}
+      <a class="btn block" href="${MBSR_SIGNUP_LINK}" target="_blank" rel="noopener">看八週課程、報名 ›</a></div>` : ''}
     <h2>關注正念空間</h2>
     <div class="sociallinks">${SOCIAL.map(([k, l, u, sub]) => `<a class="soc ${k}" href="${u}" target="_blank" rel="noopener"><span class="socic" aria-hidden="true">${SOC_ICON[k]}</span><span><b>${l}</b><small>${sub}</small></span></a>`).join('')}</div>
     <h2>其他</h2>
@@ -2074,6 +2079,7 @@ async function alumTreeHtml() {
   return `<div class="alumtree" style="aspect-ratio:${T.ratio};background-image:url(${T.img});--ms:${T.size}%" role="group" aria-label="校友的老樹">${mons}</div>
     ${n > T.seats.length ? `<button class="treemorebtn" data-act="alum-all">還有 <b>${n - T.seats.length}</b> 位學長姐這週也回來了 ›</button>` : ''}
     <a class="treemorebtn forestlink" href="#/forest">🌳 老樹下的森林：校友們放回來的念獸和留言 ›</a>
+    <a class="treemorebtn forestlink" href="${UPCOMING_LINK}" target="_blank" rel="noopener">🎐 最新工作坊：回來和大家一起練習 ›</a>
     <div class="alumtreecap">${n ? `這週有 <b>${n}</b> 位學長姐回到樹下練習。點一下念獸，看看是誰。` : '這週還沒有人回來坐。練習之後，你的念獸就會坐到樹下。'}${n && !ALT.some(x => x.mine) ? '<br>你練習之後（選「班上同學看得到」），你的念獸也會來坐。' : ''}</div>`;
 }
 function alumAllSheet() {
