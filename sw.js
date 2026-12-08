@@ -18,3 +18,8 @@ self.addEventListener('notificationclick', e => {
     return self.clients.openWindow(url);
   }));
 });
+// 打開 App 時，主頁面一定拿最新的（不用舊的暫存），這樣更新後大家馬上看得到
+self.addEventListener('fetch', e => {
+  if (e.request.mode !== 'navigate') return;
+  e.respondWith(fetch(e.request, { cache: 'no-store' }).catch(() => fetch(e.request)));
+});
