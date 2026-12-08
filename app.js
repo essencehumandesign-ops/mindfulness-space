@@ -380,7 +380,7 @@ async function render() {
   if (isAdmin() && viewMode() === 'student' && ['teacher', 'tstudent', 'tguide'].includes(r)) r = 'today';
   if (chatChannel && !['chat', 'tstudent', 'teacher'].includes(r)) { sb.removeChannel(chatChannel); chatChannel = null; }
   if (!['teacher', 'teacher-key', 'join', 'tstudent', 'tguide'].includes(r) && !(r === 'group' && isTeacher) && !S.member && !isSolo()) r = isTeacher ? 'teacher' : 'join';
-  if (isSolo() && ['course', 'ws', 'wsview', 'group', 'chat', 'forest'].includes(r)) r = 'today';
+  if (isSolo() && ['ws', 'wsview', 'group', 'chat', 'forest'].includes(r)) r = 'today';
   if (r === '' ) r = 'today';
   if (S.member && !S.profile.display_name && !isTeacher && !['me'].includes(r)) r = 'hello';
   const fn = routes[r] || routes.today;
@@ -398,7 +398,7 @@ function show(html, nav = false, active = '') {
   if (nav) refreshBadge();
 }
 function navBar(a) {
-  const t = isSolo() ? [['today', '今天', icon.today]].concat(simple() ? [] : [['companion', '念獸', icon.group]], [['log', '紀錄', icon.log], ['me', '我的', icon.course]])
+  const t = isSolo() ? [['today', '今天', icon.today], ['course', '課程', icon.course]].concat(simple() ? [] : [['companion', '念獸', icon.group]], [['log', '紀錄', icon.log], ['me', '我的', icon.chat]])
     : [['today', '今天', icon.today], ['course', '課程', icon.course], ['log', '紀錄', icon.log], ['group', '大家', icon.group], actsTeacher() ? ['teacher', '後台', icon.chat] : ['chat', '老師', icon.chat]];
   const cur = (isSolo() ? { rules: 'companion', dex: 'companion' } : { companion: 'today', rules: 'today', me: 'today', dex: 'today', forest: 'today', ws: 'log', wsview: 'log' })[a] || a;
   return `<nav class="tabs" aria-label="主要選單">${t.map(([k, l, i]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${i}${l}</a>`).join('')}</nav>`;
@@ -432,7 +432,7 @@ function teacherBioSheet() {
 const UPCOMING_LINK = 'https://mindfulness-space.com/upcoming/';
 const MBSR_SIGNUP_LINK = 'https://mindfulness-space.com/mbsr-20270312/';
 const SOCIAL = [
-  ['new', '最新開課', UPCOMING_LINK, '工作坊、八週課程'],
+  ['new', '最新開課', '#/course?v=signup', '工作坊、八週課程'],
   ['web', '官方網站', 'https://mindfulness-space.com/', '正念空間'],
   ['line', 'LINE', 'https://line.me/ti/p/HLZmRWNxm4', '直接問我們'],
   ['ig', 'Instagram', 'https://www.instagram.com/mindfulness.space.tw/', '追蹤我們'],
@@ -1384,9 +1384,9 @@ routes.me = async () => {
     ${isSolo() ? `<div class="card coursecta"><b style="font-size:18px">想跟老師和同學一起練習？</b>
       <div style="font-size:16px;line-height:1.6;color:var(--ink2)">正念空間的八週正念課程，每週和老師、同學一起練習。報名後，你的念獸和紀錄都會留著。</div>
       ${teacherStrip().replace('你的老師', '帶領老師')}
-      <a class="btn block" href="${MBSR_SIGNUP_LINK}" target="_blank" rel="noopener">看八週課程、報名 ›</a></div>` : ''}
+      <a class="btn block" href="#/course?v=signup">看課程、報名 ›</a></div>` : ''}
     <h2>關注正念空間</h2>
-    <div class="sociallinks">${SOCIAL.map(([k, l, u, sub]) => `<a class="soc ${k}" href="${u}" target="_blank" rel="noopener"><span class="socic" aria-hidden="true">${SOC_ICON[k]}</span><span><b>${l}</b><small>${sub}</small></span></a>`).join('')}</div>
+    <div class="sociallinks">${SOCIAL.map(([k, l, u, sub]) => `<a class="soc ${k}" href="${u}" ${u.startsWith('#') ? '' : 'target="_blank" rel="noopener"'}><span class="socic" aria-hidden="true">${SOC_ICON[k]}</span><span><b>${l}</b><small>${sub}</small></span></a>`).join('')}</div>
     <h2>其他</h2>
     ${simple() ? '' : '<a class="btn soft block" href="#/rules">怎麼養念獸（規則）</a>'}
     <button class="btn soft block" data-act="replay-tour">重看操作教學</button>
@@ -2012,15 +2012,42 @@ function workshopPage(k) {
   return `<div class="band"><h1>${esc(k.name)}</h1><div class="sub">${after ? '謝謝你來參加。把這份覺察，帶回日常生活。' : '期待和你見面。'}</div></div>
   <div class="sec">${after ? keyCard + hwCard + classInfoCard(k, false) : classInfoCard(k, true) + keyCard + hwCard}<div style="height:8px"></div></div>`;
 }
+// ---------- 報名課程：自動讀官網「最新開課」 ----------
+let UPC = null;
+async function loadUpcoming() {
+  if (UPC && Date.now() - UPC.at < 10 * 60 * 1000) return UPC.items;
+  try { const r = await fetch(APP_CONFIG.url + '/functions/v1/upcoming'); const j = await r.json(); UPC = { at: Date.now(), items: Array.isArray(j.items) ? j.items : [] }; }
+  catch { UPC = { at: Date.now() - 9 * 60 * 1000, items: (UPC && UPC.items) || [] }; }
+  return UPC.items;
+}
+const courseTabs = v => isSolo() || !S.klass ? '' : `<div class="segtabs" style="grid-template-columns:1fr 1fr;margin-top:10px"><a href="#/course" class="${v ? '' : 'on'}">我的課程</a><a href="#/course?v=signup" class="${v ? 'on' : ''}">報名課程</a></div>`;
+async function signupView() {
+  const all = await loadUpcoming(); const t = todayTW();
+  const items = all.filter(x => !x.date || x.date >= t);
+  const card = x => `<article class="card upc ${x.full ? 'full' : ''}">
+      ${x.img ? `<a href="${esc(x.link)}" target="_blank" rel="noopener" class="upcimg"><img src="${esc(x.img)}" alt="" loading="lazy"></a>` : ''}
+      <div class="upcbody"><div class="row" style="gap:6px"><span class="badge ${x.kind === 'mbsr8' ? '' : 'done'}">${x.kind === 'mbsr8' ? '八週課程' : '工作坊'}</span>${x.full ? '<span class="badge fullb" style="margin:0">已額滿</span>' : ''}</div>
+        <b class="upct">${esc(x.title)}</b>
+        <div class="upcrow"><span>時間</span><p>${esc(x.when).replace(/\n/g, '<br>')}</p></div>
+        ${x.where ? `<div class="upcrow"><span>地點</span><p>${esc(x.where)}</p></div>` : ''}
+        <a class="btn ${x.full ? 'soft' : ''} block" href="${esc(x.link)}" target="_blank" rel="noopener">${x.full ? '看介紹（已額滿）' : '看介紹、報名 ›'}</a></div></article>`;
+  return `<div class="band"><h1>課程</h1><div class="sub">正念空間接下來的課程和工作坊</div>${courseTabs(1)}</div>
+  <div class="sec">
+    ${items.length ? items.map(card).join('') : '<div class="empty">目前沒有開放報名的課程。可以到官網或 LINE 看看最新消息。</div>'}
+    <a class="btn soft block" href="${UPCOMING_LINK}" target="_blank" rel="noopener">到官網看所有課程 ›</a>
+    <div class="hint" style="font-size:14px;text-align:center">課程資訊會自動和官網同步。報名在官網完成。</div>
+    <div style="height:8px"></div></div>`;
+}
 routes.course = async () => {
-  if (S.klass && S.klass.kind === 'workshop') return workshopPage(S.klass);
+  if (isSolo() || !S.klass || qs().get('v') === 'signup') return signupView();
+  if (S.klass && S.klass.kind === 'workshop') return workshopPage(S.klass).replace('</div></div>\n  <div class="sec">', '</div>' + courseTabs(0) + '</div>\n  <div class="sec">');
   const cur = currentWeek(); const curN = cur ? cur.week : 1;
   const n = Number(qs().get('w')) || curN;
   const w = S.weeks.find(x => x.week === n) || S.weeks[0];
   const { data: audio } = await sb.from('audio_tracks').select('*').eq('week', w.week).order('sort');
   const tabs = S.weeks.map(x => `<a class="chip ${x.week === w.week ? 'on' : ''}" href="#/course?w=${x.week}" ${x.week === w.week ? 'aria-current="page"' : ''} style="min-width:44px;display:flex;align-items:center;justify-content:center;text-decoration:none">${x.week}</a>`).join('');
   return `
-  <div class="band"><h1>八週課程</h1><div class="chips" style="margin:0 -22px">${tabs}</div></div>
+  <div class="band"><h1>八週課程</h1>${courseTabs(0)}<div class="chips" style="margin:10px -22px 0">${tabs}</div></div>
   <div class="sec">
     ${hint('course', '每週上完課，回來這裡看本週重點和回家練習。目前是第 <b>' + curN + '</b> 週，也可以點上面的數字看其他週。')}
     ${S.klass && (S.klass.location || S.klass.schedule || S.klass.notes) ? classInfoCard(S.klass, false) : ''}
@@ -2216,7 +2243,7 @@ async function alumTreeHtml() {
   return `<div class="alumtree" style="aspect-ratio:${T.ratio};background-image:url(${T.img});--ms:${T.size}%" role="group" aria-label="校友的老樹">${mons}</div>
     ${n > T.seats.length ? `<button class="treemorebtn" data-act="alum-all">還有 <b>${n - T.seats.length}</b> 位學長姐這週也回來了 ›</button>` : ''}
     <a class="treemorebtn forestlink" href="#/forest">🌳 老樹下的森林：校友們放回來的念獸和留言 ›</a>
-    <a class="treemorebtn forestlink" href="${UPCOMING_LINK}" target="_blank" rel="noopener">🎐 最新工作坊：回來和大家一起練習 ›</a>
+    <a class="treemorebtn forestlink" href="#/course?v=signup">🎐 最新工作坊：回來和大家一起練習 ›</a>
     <div class="alumtreecap">${n ? `這週有 <b>${n}</b> 位學長姐回到樹下練習。點一下念獸，看看是誰。` : '這週還沒有人回來坐。練習之後，你的念獸就會坐到樹下。'}${n && !ALT.some(x => x.mine) ? '<br>你練習之後（選「班上同學看得到」），你的念獸也會來坐。' : ''}</div>`;
 }
 function alumAllSheet() {
