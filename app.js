@@ -553,8 +553,7 @@ routes.today = async () => {
       <div class="orbwrap"><div class="orb" id="orb"><div class="clock" id="clock">00:00</div><div class="what" id="what"></div><div class="state" id="state"></div></div>${partner() ? `<div class="buddy" id="buddy" aria-hidden="true">${creatureImg(partner(), 64, { full: true, bare: true })}<span class="buddy-say" id="buddy-say"></span></div>` : ''}</div>
       <div><div class="bandtext" id="bandtext"></div><div class="btnrow" id="tbtns"></div></div>
     </div>
-    ${T.run === 'idle' ? `<button class="spacepill" data-act="space">需要停一下嗎？<b>跟著引導做三分鐘呼吸空間 ›</b></button>
-    ${VOICE.ok ? `<button class="voicerow" data-act="voice-toggle" role="switch" aria-checked="${VOICE.on()}"><span>🔈 語音引導<small>${VOICE.on() ? '練習時會有聲音說明步驟' : '只看文字、聽鐘聲'}</small></span><i class="sw ${VOICE.on() ? 'on' : ''}"></i></button>` : ''}` : ''}
+    ${T.run === 'idle' ? `<button class="spacepill" data-act="space">需要停一下嗎？<b>跟著引導做三分鐘呼吸空間 ›</b></button>` : ''}
   </div>
   <div class="sec">
     ${a2hsBanner()}
@@ -1311,7 +1310,7 @@ routes.me = async () => {
     <div class="hint" style="font-size:16px">孵蛋、長大、摸念獸、送祝福時的輕柔聲音。練習計時的鐘聲在「今天」頁另外設定。iPhone 開了靜音模式（側邊的靜音鍵）時，可能聽不到聲音。</div>
     ${VOICE.ok ? `<h2>語音引導</h2>
     <div class="seg fzseg" style="grid-template-columns:1fr 1fr">${[[1, '開'], [0, '關']].map(([v, l]) => `<button type="button" class="chip ${(VOICE.on() ? 1 : 0) === v ? 'on' : ''}" aria-pressed="${(VOICE.on() ? 1 : 0) === v}" data-act="voice-set" data-v="${v}">${l}</button>`).join('')}</div>
-    <div class="hint" style="font-size:16px">三分鐘呼吸空間、跟念獸一起呼吸時，用聲音說明每一步。用的是手機內建的語音。「今天」頁和練習畫面裡也可以隨時開關。</div>` : ''}
+    <div class="hint" style="font-size:16px">三分鐘呼吸空間、跟念獸一起呼吸時，用聲音說明每一步。用的是手機內建的語音。練習畫面右上角也可以隨時開關。</div>` : ''}
     <h2>我的大頭貼</h2>
     <div class="card me-av">${p ? `${creatureImg(p, 88, { full: true })}<div><b style="font-size:18px">${esc(creatureInfo(p).name)}</b><div class="hint" style="font-size:16px">你的夥伴就是你的大頭貼。在「大家」、和老師的對話、老師的名單裡，都會看到牠。</div></div>`
       : `<img src="img/egg.png" alt="" style="width:70px"><div class="hint" style="font-size:16px">孵出第一隻念獸後，牠就會成為你的夥伴和大頭貼。</div>`}</div>
@@ -2622,8 +2621,8 @@ const TOUR = [
   { t: '[data-tour=direct]', h: '練完才想到要記？', b: '沒有用碼錶也沒關係，按這裡直接記錄分鐘數。' },
   { t: '[data-tour=badge]', h: '4. 多做幾種，×1.5', b: '同一天做到第 3 種不同的練習，之後每次的分鐘都 ×1.5。' },
   { t: '[data-tour=pill]', h: '5. 你的小念獸', b: '點這裡進到大巢，把籃子裡的蛋放進巢，每個巢上都寫著是哪種練習。做那種練習就會幫蛋保溫，滿 40 分鐘孵化；之後做同一種練習，牠就會長大。' },
-  { t: '.voicerow', h: '6. 需要停一下嗎？', b: '三分鐘呼吸空間會一步一步帶你練習。想聽聲音說明，就打開「語音引導」；只想看文字、聽鐘聲，就關著。' },
-  { t: '.mehead', h: '7. 我的頁面', b: '點你的大頭貼和名字，可以改名字、設定每天的練習提醒、調字體大小，也找得到正念空間的最新課程和聯絡方式。' },
+  { t: '.spacepill', h: '6. 需要停一下嗎？', b: '三分鐘呼吸空間會一步一步帶你練習，看文字、聽鐘聲就好。想聽聲音說明，可以在「我的頁面」打開語音引導。' },
+  { t: '.mehead', h: '7. 我的頁面', b: '點你的大頭貼和名字，可以改名字、設定每天的練習提醒、調字體大小、開關語音引導，也找得到正念空間的最新課程和聯絡方式。' },
   { t: 'nav.tabs', h: '8. 其他地方', b: '' },
   { t: null, h: '準備好了', b: '從一個小小的練習開始就好。三分鐘呼吸空間，也是很好的開始。', last: true }
 ];
