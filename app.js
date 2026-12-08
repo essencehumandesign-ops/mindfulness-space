@@ -86,7 +86,9 @@ async function loadMe() {
   S.alumni = mem.some(x => x.classes.alumni_open && x.classes.ends_on && x.classes.ends_on < todayTW());
   S.teaching = c.data || [];
   // 管理者（創辦人）看得到所有班級
-  if (S.profile && S.profile.is_admin) { const all = await sb.from('classes').select('*').order('starts_on', { ascending: false }); if (!all.error) S.teaching = all.data || []; }
+  if (S.profile && S.profile.is_admin) { const all = await sb.from('classes').select('*').order('starts_on', { ascending: false });
+    if (!all.error) { const vm = store.get('viewAs', 'admin'), vt = store.get('viewTeacher', null);
+      S.teaching = vm === 'teacher' && vt ? (all.data || []).filter(c => c.teacher_id === vt) : vm === 'teacher' ? (all.data || []).filter(c => c.teacher_id !== uid) : (all.data || []); } }
 }
 
 async function loadGame() {
@@ -337,8 +339,9 @@ async function render() {
     await loadContent();
     if (!S.profile) await loadMe();
   } catch (e) { return show(`<div class="soon">載入失敗：${esc(niceErr(e))}<br><button class="btn" data-act="reload">再試一次</button></div>`); }
-  const isTeacher = S.profile.role === 'teacher';
+  const isTeacher = actsTeacher();
   let r = name;
+  if (isAdmin() && viewMode() === 'student' && ['teacher', 'tstudent'].includes(r)) r = 'today';
   if (chatChannel && !['chat', 'tstudent', 'teacher'].includes(r)) { sb.removeChannel(chatChannel); chatChannel = null; }
   if (!['teacher', 'teacher-key', 'join', 'tstudent'].includes(r) && !(r === 'group' && isTeacher) && !S.member && !isSolo()) r = isTeacher ? 'teacher' : 'join';
   if (isSolo() && ['course', 'ws', 'wsview', 'group', 'chat', 'forest'].includes(r)) r = 'today';
@@ -351,7 +354,7 @@ async function render() {
 function show(html, nav = false, active = '') {
   show.keepY = window.scrollY;
   $app.classList.toggle('no-nav', !nav);
-  $app.innerHTML = html + (nav ? navBar(active) : '');
+  $app.innerHTML = html + (nav ? navBar(active) : '') + viewPill();
   if (active === 'today') { updateTimerUI(); maybeTour(); setTimeout(() => { if (location.hash.startsWith('#/today') || !location.hash || location.hash === '#/') maybeGreet(); }, 700); }
   if (active === 'result') resultFx();
   if (active === 'companion') startWander();
@@ -360,7 +363,7 @@ function show(html, nav = false, active = '') {
 }
 function navBar(a) {
   const t = isSolo() ? [['today', '今天', icon.today], ['companion', '念獸', icon.group], ['log', '紀錄', icon.log], ['me', '我的', icon.course]]
-    : [['today', '今天', icon.today], ['course', '課程', icon.course], ['log', '紀錄', icon.log], ['group', '大家', icon.group], S.profile && S.profile.role === 'teacher' ? ['teacher', '後台', icon.chat] : ['chat', '老師', icon.chat]];
+    : [['today', '今天', icon.today], ['course', '課程', icon.course], ['log', '紀錄', icon.log], ['group', '大家', icon.group], actsTeacher() ? ['teacher', '後台', icon.chat] : ['chat', '老師', icon.chat]];
   const cur = (isSolo() ? { rules: 'companion', dex: 'companion' } : { companion: 'today', rules: 'today', me: 'today', dex: 'today', forest: 'today', ws: 'log', wsview: 'log' })[a] || a;
   return `<nav class="tabs" aria-label="主要選單">${t.map(([k, l, i]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${i}${l}</a>`).join('')}</nav>`;
 }
@@ -416,6 +419,38 @@ const ATT_SAY = {
 };
 const famPractice = fid => S.types.filter(t => t.family_id === fid).map(t => t.name_zh).join('或') || '練習';
 const isSolo = () => !S.member && S.profile && S.profile.solo && S.profile.role !== 'teacher';
+// 管理者（創辦人）可以切換三種畫面：管理者／老師／學生
+const isAdmin = () => !!(S.profile && S.profile.is_admin);
+const viewMode = () => isAdmin() ? store.get('viewAs', 'admin') : (S.profile && S.profile.role === 'teacher' ? 'teacher' : 'student');
+const actsTeacher = () => !!(S.profile && S.profile.role === 'teacher' && viewMode() !== 'student');
+const adminUI = () => isAdmin() && viewMode() === 'admin';
+function viewPill() {
+  if (!isAdmin()) return '';
+  const L = { admin: '管理者', teacher: '老師', student: '學生' };
+  return `<button class="viewpill" data-act="view-switch" aria-label="切換畫面，現在是${L[viewMode()]}畫面">👁 ${L[viewMode()]}畫面</button>`;
+}
+async function viewSheet() {
+  const tl = await sb.rpc('teacher_list'); const TL = Array.isArray(tl.data) ? tl.data : [];
+  const me = S.session.user.id; const vt = store.get('viewTeacher', null) || (TL.find(t => t.id !== me) || TL[0] || {}).id;
+  const cur = viewMode();
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h"><h3 id="sheet-h">切換畫面</h3>
+    <div class="hint" style="font-size:15px;margin:0">只有管理者看得到這個按鈕。切換只改變你看到的畫面，資料都一樣。</div>
+    <div class="viewopts">
+      <button class="viewopt ${cur === 'admin' ? 'on' : ''}" data-v="admin"><b>管理者</b><span>看得到所有班級，可以建班、選帶課老師</span></button>
+      <button class="viewopt ${cur === 'teacher' ? 'on' : ''}" data-v="teacher"><b>老師</b><span>像這位老師一樣，只看他帶的班</span>
+        ${TL.length ? `<select class="input" id="vt" aria-label="看哪位老師的畫面" style="margin-top:6px">${TL.map(t => `<option value="${t.id}" ${t.id === vt ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : ''}</button>
+      <button class="viewopt ${cur === 'student' ? 'on' : ''}" data-v="student"><b>學生</b><span>用你自己的學生帳號，看學員的畫面${S.member ? '' : '（你要先加入一個班）'}</span></button>
+    </div>
+    <button class="btn soft block" data-sheet="close">關閉</button></div>`;
+  document.body.appendChild(o);
+  o.addEventListener('click', async ev => {
+    if (ev.target.closest('select')) return;
+    const b = ev.target.closest('[data-v]');
+    if (b) { const v = b.dataset.v; store.set('viewAs', v); const sel = o.querySelector('#vt'); if (sel) store.set('viewTeacher', sel.value);
+      store.set('tc', null); o.remove(); await loadMe(); go(v === 'student' ? '#/today' : '#/teacher'); return; }
+    if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
+}
 
 // ---------- login ----------
 // 登入：大家都一樣，不用密碼。輸入 Email → 收信 → 輸入驗證碼（或點信裡的連結）
@@ -2050,7 +2085,7 @@ function moodReportSheet(pid) {
 async function moodView(seg, cid, alumni = false) {
   const { data, error } = alumni ? await sb.rpc('alumni_mood_feed') : await sb.rpc('mood_feed', { p_class: cid }); if (error) throw error;
   const posts = (Array.isArray(data) ? data : []).filter(x => !(alumni && qs().get('f') === 'mine') || (S.myClassIds || []).includes(x.class_id));
-  const isT = !alumni && S.profile.role === 'teacher' && (S.teaching || []).some(c => c.id === cid);
+  const isT = !alumni && actsTeacher() && (S.teaching || []).some(c => c.id === cid);
   const inClassNow = !alumni && S.klass && !(S.klass.ends_on && S.klass.ends_on < todayTW());
   const who = x => x.mine ? (x.anonymous ? '你（匿名）' : '你') : x.author ? esc(x.author) : '匿名的同學';
   const RR = { hurtful: '讓人不舒服', worried: '擔心這位同學', other: '其他' };
@@ -2165,7 +2200,7 @@ async function alumniView(seg) {
   </div>`;
 }
 routes.group = async () => {
-  if (!S.klass && S.profile.role === 'teacher' && tcid()) {
+  if (!S.klass && actsTeacher() && tcid()) {
     const tb = `<div class="toprow" style="margin-bottom:4px"><a class="pill" href="#/teacher" style="padding:0 14px">‹ 老師後台</a></div>`;
     return (await moodView('', tcid())).replace('<div class="band">', '<div class="band">' + tb);
   }
@@ -2317,7 +2352,7 @@ async function attPicker() {
 }
 async function refreshBadge() {
   if (!S.session || !S.profile) return;
-  const me = S.session.user.id; const isT = S.profile.role === 'teacher';
+  const me = S.session.user.id; const isT = actsTeacher();
   let q = sb.from('messages').select('id', { count: 'exact', head: true }).neq('sender_id', me).is('read_at', null);
   q = isT ? q.in('class_id', S.teaching.map(c => c.id).concat(['00000000-0000-0000-0000-000000000000'])) : q.eq('student_id', me);
   const { count } = await q;
@@ -2327,7 +2362,7 @@ async function refreshBadge() {
 
 // ---------- student: talk to teacher ----------
 routes.chat = async () => {
-  if (S.profile.role === 'teacher') return go('#/teacher?tab=inbox');
+  if (actsTeacher()) return go('#/teacher?tab=inbox');
   if (!S.klass) return go('#/join');
   const me = S.session.user.id, cid = S.klass.id;
   const [ms, tp] = await Promise.all([
@@ -2463,7 +2498,7 @@ async function teacherClasses() {
   const edit = qs().get('edit');
   const rq = S.teaching.length ? await sb.from('class_roster').select('class_id,email') : { data: [] };
   const mq = S.teaching.length ? await sb.from('class_members').select('class_id,user_id').in('class_id', S.teaching.map(c => c.id)) : { data: [] };
-  const isAdm = !!S.profile.is_admin;
+  const isAdm = adminUI();
   const tl = isAdm ? await sb.rpc('teacher_list') : { data: [] };
   const TL = Array.isArray(tl.data) ? tl.data : [];
   const tName = id => (TL.find(t => t.id === id) || {}).name || '';
@@ -2702,6 +2737,7 @@ $app.addEventListener('click', async e => {
     case 'tc-go': store.set('tc', b.dataset.id); go('#/tstudent?id=' + b.dataset.sid); render(); break;
     case 'roster-del': { const { error } = await sb.rpc('roster_remove', { p_class: b.dataset.cid, p_email: b.dataset.em }); if (error) toast(niceErr(error)); else render(); break; }
     case 'teacher-bio': teacherBioSheet(); break;
+    case 'view-switch': viewSheet(); break;
     case 'alum-all': alumAllSheet(); break;
     case 'alum-seat': alumSeatSheet(Number(b.dataset.i)); break;
     case 'pick-class': { try { localStorage.setItem('ms_class', b.dataset.id); } catch {} await loadMe(); render(); break; }
@@ -2829,7 +2865,7 @@ $app.addEventListener('submit', async e => {
     } else if (kind === 'msg') {
       const body = String(fd.get('body') || '').trim();
       if (!body && !pendingAtt) return;
-      const row = { class_id: S.profile.role === 'teacher' && f.dataset.student !== S.session.user.id ? tcid() : S.klass.id, student_id: f.dataset.student, sender_id: S.session.user.id, body: body || null,
+      const row = { class_id: actsTeacher() && f.dataset.student !== S.session.user.id ? tcid() : S.klass.id, student_id: f.dataset.student, sender_id: S.session.user.id, body: body || null,
         attached_session_id: pendingAtt && pendingAtt.k === 's' ? pendingAtt.id : null, attached_worksheet_id: pendingAtt && pendingAtt.k === 'w' ? pendingAtt.id : null };
       const { data, error } = await sb.from('messages').insert(row).select().single();
       if (error) throw error;

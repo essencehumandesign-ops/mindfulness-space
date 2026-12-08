@@ -829,3 +829,9 @@ a.treemorebtn{display:flex;align-items:center;justify-content:center;text-decora
 .nplace small{display:block;font-size:10px;font-weight:500;opacity:.8;text-align:center;line-height:1.2}
 .band .voicerow{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);color:#fff}.band .voicerow small{color:rgba(255,255,255,.8)}
 .band .voicerow .sw{background:rgba(255,255,255,.35)}.band .voicerow .sw.on{background:#cfe3c4}
+.viewpill{position:fixed;z-index:60;right:12px;bottom:calc(92px + env(safe-area-inset-bottom));min-height:40px;padding:0 14px;border-radius:999px;border:0;background:#2f3f3e;color:#fff;font-size:14px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;opacity:.92}
+#app.no-nav .viewpill{bottom:calc(16px + env(safe-area-inset-bottom))}
+.viewopts{display:flex;flex-direction:column;gap:8px;width:100%}
+.viewopt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#fff;cursor:pointer;color:var(--ink)}
+.viewopt b{font-size:18px}.viewopt span{font-size:14px;color:var(--ink2)}.viewopt.on{border:2px solid var(--teal-d);background:#eef4f2}
+body:has(#sheet) .viewpill,body:has(#tour) .viewpill{display:none}
