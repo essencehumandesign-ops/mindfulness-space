@@ -116,7 +116,9 @@ async function loadAvatars(cid) {
   for (const r of Array.isArray(data) ? data : []) AV[r.user_id] = r;
   avClass = cid; avAt = Date.now();
 }
-function myAvatarCreature() { const p = partner(); return p ? { family_id: p.family_id, stage: p.stage, variant_id: p.variant_id } : null; }
+// 簡單模式：不想玩念獸的人。念獸、蛋、巢都藏起來，牠們在背後照樣長大
+const simple = () => !!(S.session && (S.session.user.user_metadata || {}).simple);
+function myAvatarCreature() { if (simple()) return null; const p = partner(); return p ? { family_id: p.family_id, stage: p.stage, variant_id: p.variant_id } : null; }
 function avatar(uid, name, size = 44, on = false) {
   const c = uid === (S.session && S.session.user.id) ? (myAvatarCreature() || AV[uid]) : AV[uid];
   if (c) { const i = creatureInfo(c);
@@ -396,7 +398,7 @@ function show(html, nav = false, active = '') {
   if (nav) refreshBadge();
 }
 function navBar(a) {
-  const t = isSolo() ? [['today', '今天', icon.today], ['companion', '念獸', icon.group], ['log', '紀錄', icon.log], ['me', '我的', icon.course]]
+  const t = isSolo() ? [['today', '今天', icon.today]].concat(simple() ? [] : [['companion', '念獸', icon.group]], [['log', '紀錄', icon.log], ['me', '我的', icon.course]])
     : [['today', '今天', icon.today], ['course', '課程', icon.course], ['log', '紀錄', icon.log], ['group', '大家', icon.group], actsTeacher() ? ['teacher', '後台', icon.chat] : ['chat', '老師', icon.chat]];
   const cur = (isSolo() ? { rules: 'companion', dex: 'companion' } : { companion: 'today', rules: 'today', me: 'today', dex: 'today', forest: 'today', ws: 'log', wsview: 'log' })[a] || a;
   return `<nav class="tabs" aria-label="主要選單">${t.map(([k, l, i]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${i}${l}</a>`).join('')}</nav>`;
@@ -580,11 +582,11 @@ routes.today = async () => {
   const badge = kinds >= 3 ? '今天已做 ' + kinds + ' 種 · 每次 ×1.5' : kinds === 2 ? '已做 2 種，再 1 種 ×1.5' : '做 3 種不同練習 ×1.5';
   return `
   <div class="band">
-    <div class="toprow"><img class="logo" src="img/logo.png" alt="mindfulness space 正念空間"><span data-tour="pill">${pill}</span></div>
+    <div class="toprow"><img class="logo" src="img/logo.png" alt="mindfulness space 正念空間">${simple() ? '' : `<span data-tour="pill">${pill}</span>`}</div>
     <a class="mehead" href="#/me" aria-label="我的頁面">${avatar(S.session.user.id, nick, 56)}<span><h1>${hi}${nick ? '，' + esc(nick) : ''}</h1><small>我的頁面 ›</small></span></a>
     ${intentLine}
     <div class="orbrow">
-      <div class="orbwrap"><div class="orb" id="orb"><div class="clock" id="clock">00:00</div><div class="what" id="what"></div><div class="state" id="state"></div></div>${partner() ? `<div class="buddy" id="buddy" aria-hidden="true">${creatureImg(partner(), 64, { full: true, bare: true })}<span class="buddy-say" id="buddy-say"></span></div>` : ''}</div>
+      <div class="orbwrap"><div class="orb" id="orb"><div class="clock" id="clock">00:00</div><div class="what" id="what"></div><div class="state" id="state"></div></div>${partner() && !simple() ? `<div class="buddy" id="buddy" aria-hidden="true">${creatureImg(partner(), 64, { full: true, bare: true })}<span class="buddy-say" id="buddy-say"></span></div>` : ''}</div>
       <div><div class="bandtext" id="bandtext"></div><div class="btnrow" id="tbtns"></div></div>
     </div>
     ${T.run === 'idle' ? `<button class="spacepill" data-act="space">需要停一下嗎？<b>跟著引導做三分鐘呼吸空間 ›</b></button>` : ''}
@@ -673,7 +675,7 @@ routes.done = () => {
     <div><h1 style="font-size:25px">練習完成</h1><div class="sub" style="font-size:14px">${esc(name)}${timed ? ' · 碼錶 ' + timed : ''}</div></div>
   </div>
   <form class="form" data-form="done">
-    ${growHere.length ? `<div class="sandcard">${creatureImg(growHere[0], 56, { full: true, bare: true })}<div style="font-size:15px;line-height:1.5"><b>${growHere.map(c => esc(creatureInfo(c).name)).join('、')}會長大</b><br><span style="font-size:14px;color:var(--olive)">做${esc(t.name_zh)}，只會養${esc((S.families[t.family_id] || {}).name_zh || '')}家族的念獸</span></div></div>`
+    ${simple() ? '' : growHere.length ? `<div class="sandcard">${creatureImg(growHere[0], 56, { full: true, bare: true })}<div style="font-size:15px;line-height:1.5"><b>${growHere.map(c => esc(creatureInfo(c).name)).join('、')}會長大</b><br><span style="font-size:14px;color:var(--olive)">做${esc(t.name_zh)}，只會養${esc((S.families[t.family_id] || {}).name_zh || '')}家族的念獸</span></div></div>`
       : `<div class="sandcard"><img src="img/egg.png" alt=""><div style="font-size:14px;line-height:1.5"><b>蛋正在等你</b><br><span style="font-size:13px;color:var(--olive)">這次練習會放進「${esc(t.name_zh)}巢」孵蛋</span></div></div>`}
     <div class="between"><h2 style="margin:0;font-size:17px">實際練習時間</h2>${D.timedSec != null ? `<span class="hint">碼錶：${Math.max(1, Math.round(D.timedSec / 60))} 分鐘</span>` : ''}</div>
     ${D.timedSec != null && !D.manual ? `<div class="row" style="justify-content:center"><div class="minbox big"><b id="dmin">${D.min}</b><span>分鐘</span></div></div>
@@ -710,6 +712,8 @@ const D_last_type = () => S.lastType || '';
 // ---------- result ----------
 routes.result = () => {
   const r = S.lastResult; if (!r) return go('#/today');
+  if (simple()) return `<div class="band center"><div class="orb" style="width:84px;height:84px;margin:0 auto;box-shadow:none"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#2f3320" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></div><h1>記錄好了</h1><div class="sub">謝謝你今天花時間陪自己。</div></div>
+    <div class="sec"><a class="btn block" href="#/today">回到今天</a><a class="btn soft block" href="#/log">看我的紀錄</a></div>`;
   const parts = [];
   let hatchHTML = '';
   if (r.hatched) {
@@ -822,6 +826,7 @@ function resultFx() {
 
 // ---------- companion ----------
 routes.companion = async () => {
+  if (simple()) return go('#/today');
   await loadGame();
   const nests = S.eggs.filter(e => e.status === 'incubating');
   const basket = S.eggs.filter(e => e.status === 'basket');
@@ -963,6 +968,7 @@ function alumWelcome() {
 async function maybeGreet() {
   if (!store.get(tourKey(), null) || T.run !== 'idle' || document.getElementById('sheet') || document.getElementById('tour')) return;
   if (S.alumni && !store.get('alumwelcome.' + S.session.user.id, null)) return alumWelcome();
+  if (simple()) return;
   const today = todayTW();
   if (store.get(greetKey(), null) === today) return;
   const p = partner(); if (!p) return;
@@ -1093,7 +1099,7 @@ const VOICE = (() => {
 const SPACE_MID = ['注意身體的感覺，也注意心裡的念頭。不用趕走，也不用抓住。', '心飄走了，沒關係。溫柔地，把注意力帶回呼吸。', '感覺整個身體，從頭到腳，一起呼吸。'];
 function guidedSpace() {
   unlockAudio();
-  const p = partner(); const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const p = simple() ? null : partner(); const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const o = document.createElement('div'); o.className = 'breathe-wrap'; o.id = 'sheet';
   o.innerHTML = `<div class="breathe space" role="dialog" aria-modal="true" aria-label="三分鐘呼吸空間">
     <div class="b-top"><span id="sp-step">準備</span><span style="display:flex;gap:16px">${VOICE.ok ? `<button class="link" data-sp="voice" style="color:#fff">${VOICE.on() ? '語音：開' : '語音：關'}</button>` : ''}<button class="link" data-sp="stop" style="color:#fff">結束</button></span></div>
@@ -1346,16 +1352,21 @@ routes.me = async () => {
     ${VOICE.ok ? `<h2>語音引導</h2>
     <div class="seg fzseg" style="grid-template-columns:1fr 1fr">${[[1, '開'], [0, '關']].map(([v, l]) => `<button type="button" class="chip ${(VOICE.on() ? 1 : 0) === v ? 'on' : ''}" aria-pressed="${(VOICE.on() ? 1 : 0) === v}" data-act="voice-set" data-v="${v}">${l}</button>`).join('')}</div>
     <div class="hint" style="font-size:16px">三分鐘呼吸空間、跟念獸一起呼吸時，用聲音說明每一步。用的是手機內建的語音。練習畫面右上角也可以隨時開關。</div>` : ''}
+    <h2>念獸遊戲</h2>
+    <div class="seg fzseg" style="grid-template-columns:1fr 1fr">${[[0, '開'], [1, '關（簡單模式）']].map(([v, l]) => `<button type="button" class="chip ${(simple() ? 1 : 0) === v ? 'on' : ''}" aria-pressed="${(simple() ? 1 : 0) === v}" data-act="simple-set" data-v="${v}">${l}</button>`).join('')}</div>
+    <div class="hint" style="font-size:16px">${simple() ? '現在是簡單模式：只有計時、記錄、心得、課程和同學。念獸還是會在背後默默長大，哪天想看牠們，打開就好。' : '不想玩念獸、孵蛋，只想安靜練習和記錄？可以切到簡單模式。念獸會在背後照樣長大，之後隨時可以再打開。'}</div>
+    ${simple() ? '' : `
     <h2>我的大頭貼</h2>
     <div class="card me-av">${p ? `${creatureImg(p, 88, { full: true })}<div><b style="font-size:18px">${esc(creatureInfo(p).name)}</b><div class="hint" style="font-size:16px">你的夥伴就是你的大頭貼。在「大家」、和老師的對話、老師的名單裡，都會看到牠。</div></div>`
       : `<img src="img/egg.png" alt="" style="width:70px"><div class="hint" style="font-size:16px">孵出第一隻念獸後，牠就會成為你的夥伴和大頭貼。</div>`}</div>
     ${S.creatures.length > 1 ? `<button class="btn soft block" data-act="me-partner">換一位夥伴</button>` : ''}
+    `}
 
     ${isSolo() ? `<h2>有班級代碼了嗎？</h2>
     <div class="card"><div style="font-size:17px;line-height:1.6">報名八週課程後，輸入老師給的代碼就能加入班級。你的念獸和紀錄都會留著。</div><a class="btn block" href="#/join" style="margin-top:8px">輸入班級代碼</a></div>` : ''}
     <h2 ${isSolo() ? 'hidden' : ''}>邀請同學一起練習</h2>
     <div class="card invite" ${isSolo() ? 'hidden' : ''}>
-      <div style="font-size:17px;line-height:1.6">選一個練習，邀請同學一起做。24 小時內<b>兩個人都做到</b>，就各拿 1 顆蛋。</div>
+      <div style="font-size:17px;line-height:1.6">選一個練習，邀請同學一起做。24 小時內<b>兩個人都做到</b>${simple() ? '，就完成一次「一起練習」。' : '，就各拿 1 顆蛋。'}</div>
       <button class="btn block" data-act="tog-new">邀請同學一起練習</button>
     </div>
 
@@ -1373,7 +1384,7 @@ routes.me = async () => {
     <h2>關注正念空間</h2>
     <div class="sociallinks">${SOCIAL.map(([k, l, u, sub]) => `<a class="soc ${k}" href="${u}" target="_blank" rel="noopener"><span class="socic" aria-hidden="true">${SOC_ICON[k]}</span><span><b>${l}</b><small>${sub}</small></span></a>`).join('')}</div>
     <h2>其他</h2>
-    <a class="btn soft block" href="#/rules">怎麼養念獸（規則）</a>
+    ${simple() ? '' : '<a class="btn soft block" href="#/rules">怎麼養念獸（規則）</a>'}
     <button class="btn soft block" data-act="replay-tour">重看操作教學</button>
     <button class="btn soft block" data-act="logout">登出</button>
     <div class="hint" style="text-align:center">${esc(S.session.user.email || '')}</div>
@@ -1410,6 +1421,7 @@ async function loadDex() {
   DEX = { seen, top };
 }
 routes.dex = async () => {
+  if (simple()) return go('#/today');
   await loadDex();
   const fams = Object.values(S.families).sort((a, b) => a.sort - b.sort);
   const allV = Object.values(S.variants);
@@ -1490,6 +1502,7 @@ routes.forest = async () => {
 
 // ---------- rules (怎麼養念獸) ----------
 routes.rules = () => {
+  if (simple()) return go('#/today');
   const fams = S.types.map(t => `<div class="item"><div style="flex:1">${esc(t.name_zh)}</div><b>${esc((S.families[t.family_id] || {}).name_zh || '')}</b></div>`).join('');
   const rows = (a) => a.map(([k, v]) => `<div class="between" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${k}</span><b>${v}</b></div>`).join('');
   return `
@@ -2092,8 +2105,8 @@ routes.log = async () => {
   }
   if (f === 'all' || f === 'c') for (const c of crs) {
     const i = creatureInfo(c);
-    if (c.hatched_at && c.hatched_at >= isoFrom && c.hatched_at < isoTo) items.push({ d: twDate(c.hatched_at), at: c.hatched_at, html: `<div class="card diary-mon">${creatureImg({ ...c, stage: 1, variant_id: null }, 56, { full: true, bare: true })}<div><b>孵出了一隻${esc((S.stages[c.family_id + ':1'] || {}).name_zh || i.fam.name_zh)}${c.golden ? '（金蛋）' : ''}</b><div class="hint">${esc(i.fam.name_zh)}家族${c.nickname ? '，後來取名叫「' + esc(c.nickname) + '」' : ''}</div></div></div>` });
-    if (c.finalized_at && c.finalized_at >= isoFrom && c.finalized_at < isoTo) items.push({ d: twDate(c.finalized_at), at: c.finalized_at, html: `<div class="card diary-mon final">${creatureImg(c, 56, { full: true, bare: true })}<div><b>${esc(i.name)}長到最終型態了 ✦</b><div class="hint">${esc(((S.variants[c.variant_id] || {}).concept) || '')}</div></div></div>` });
+    if (!simple() && c.hatched_at && c.hatched_at >= isoFrom && c.hatched_at < isoTo) items.push({ d: twDate(c.hatched_at), at: c.hatched_at, html: `<div class="card diary-mon">${creatureImg({ ...c, stage: 1, variant_id: null }, 56, { full: true, bare: true })}<div><b>孵出了一隻${esc((S.stages[c.family_id + ':1'] || {}).name_zh || i.fam.name_zh)}${c.golden ? '（金蛋）' : ''}</b><div class="hint">${esc(i.fam.name_zh)}家族${c.nickname ? '，後來取名叫「' + esc(c.nickname) + '」' : ''}</div></div></div>` });
+    if (!simple() && c.finalized_at && c.finalized_at >= isoFrom && c.finalized_at < isoTo) items.push({ d: twDate(c.finalized_at), at: c.finalized_at, html: `<div class="card diary-mon final">${creatureImg(c, 56, { full: true, bare: true })}<div><b>${esc(i.name)}長到最終型態了 ✦</b><div class="hint">${esc(((S.variants[c.variant_id] || {}).concept) || '')}</div></div></div>` });
   }
   if (f === 'all') for (const x of (Array.isArray(ints && ints.data) ? ints.data : [])) {
     const d0 = x.week_start < mStart ? mStart : x.week_start;
@@ -2103,7 +2116,7 @@ routes.log = async () => {
   shown.sort((a, b) => b.at.localeCompare(a.at));
   let last = '', list = '';
   for (const it of shown) { if (it.d !== last) { list += `<div class="diary-day">${dayLabel(it.d)}</div>`; last = it.d; } list += it.html; }
-  const fil = [['all', '全部'], ['p', '練習'], ['c', '念獸'], ['w', '學習單'], ['r', '反思']].map(([k, l]) => `<a class="chip sm ${f === k ? 'on' : ''}" href="#/log?m=${m}${selD ? '&d=' + selD : ''}&f=${k}" style="text-decoration:none;display:flex;align-items:center">${l}</a>`).join('');
+  const fil = [['all', '全部'], ['p', '練習']].concat(simple() ? [] : [['c', '念獸']], [['w', '學習單'], ['r', '反思']]).map(([k, l]) => `<a class="chip sm ${f === k ? 'on' : ''}" href="#/log?m=${m}${selD ? '&d=' + selD : ''}&f=${k}" style="text-decoration:none;display:flex;align-items:center">${l}</a>`).join('');
   return `
   <div class="band">
     <h1>我的練習日記</h1>
@@ -2750,6 +2763,7 @@ const TOUR = [
   { t: 'nav.tabs', h: '8. 其他地方', b: '' },
   { t: null, h: '準備好了', b: '從一個小小的練習開始就好。三分鐘呼吸空間，也是很好的開始。', last: true }
 ];
+const tourList = () => simple() ? TOUR.filter(x => x.t !== '[data-tour=pill]') : TOUR;
 const tourBody = st => st.t === 'nav.tabs' ? (isSolo() ? '下面可以看你的念獸、自己的練習紀錄，還有我的頁面。' : '下面可以看課程、自己的紀錄、「大家」裡同學的分享，還有和老師私下說話。') : st.b;
 const tourKey = () => 'tour.' + ((S.profile && S.profile.id) || (S.session && S.session.user && S.session.user.id) || '');
 let tourI = -1;
@@ -2758,7 +2772,7 @@ function startTour() { tourI = 0; drawTour(); window.addEventListener('resize', 
 function endTour() { tourI = -1; store.set(tourKey(), 1); if (S.session && !(S.session.user.user_metadata || {}).tour_done) sb.auth.updateUser({ data: { tour_done: true } }).catch(() => {}); document.getElementById('tour')?.remove(); window.removeEventListener('resize', drawTour); }
 function drawTour() {
   if (tourI < 0) return;
-  const st = TOUR[tourI];
+  const TL = tourList(); const st = TL[tourI];
   let o = document.getElementById('tour');
   if (!o) { o = document.createElement('div'); o.id = 'tour'; document.body.appendChild(o); }
   const el = st.t && document.querySelector(st.t);
@@ -2771,9 +2785,9 @@ function drawTour() {
   if (!r) pos = `top:50%;transform:translateY(-50%);`;
   else if (r.bottom + 190 < vh) pos = `top:${r.bottom + pad + 12}px;`;
   else pos = `bottom:${vh - r.top + pad + 12}px;`;
-  const dots = TOUR.map((_, i) => `<i class="${i === tourI ? 'on' : ''}"></i>`).join('');
+  const dots = TL.map((_, i) => `<i class="${i === tourI ? 'on' : ''}"></i>`).join('');
   o.innerHTML = `${hole}<div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-h" style="${pos}left:${(vw - cardW) / 2}px;width:${cardW}px">
-    <h3 id="tour-h">${esc(st.h)}</h3><p>${esc(tourBody(st))}</p>
+    <h3 id="tour-h">${esc(simple() ? st.h.replace(/^\d+\. /, '') : st.h)}</h3><p>${esc(tourBody(st))}</p>
     <div class="tour-dots" aria-hidden="true">${dots}</div>
     <div class="tour-btns">${st.last ? '<span></span>' : '<button class="link" data-tour-act="skip">略過</button>'}
       <span>${tourI > 0 ? '<button class="btn soft" data-tour-act="prev" style="min-height:42px;padding:0 16px">上一步</button>' : ''}
@@ -2843,6 +2857,11 @@ $app.addEventListener('click', async e => {
     case 'wish-ok': SFX.wish(); store.set('wish.' + S.session.user.id, b.dataset.at); b.closest('.wishline')?.remove(); toast('祝福收下了，也祝福你自己 ♡'); break;
     case 'font': store.set('font', b.dataset.v); applyFont(); render(); break;
     case 'sfx-test': unlockAudio(); SFX.hatch(); setTimeout(() => VOICE.say('聽得到我的聲音嗎？'), 1800); toast('聽不到的話：檢查手機音量、靜音鍵，或藍牙耳機有沒有連著'); break;
+    case 'simple-set': { const v = +b.dataset.v === 1; b.disabled = true;
+      const { data, error } = await sb.auth.updateUser({ data: { simple: v } }); b.disabled = false;
+      if (error) { toast(niceErr(error)); break; }
+      if (data && data.user) S.session.user = data.user; else S.session.user.user_metadata = Object.assign({}, S.session.user.user_metadata, { simple: v });
+      toast(v ? '切到簡單模式了' : '念獸回來了 ♡'); render(); break; }
     case 'voice-set': { const nv = +b.dataset.v; store.set('spaceVoice', nv); if (!nv) VOICE.stop(); else { unlockAudio(); VOICE.say('語音引導，打開了。'); } render(); break; }
     case 'sfx': store.set('sfx', +b.dataset.v); if (+b.dataset.v) SFX.wish(); render(); break;
     case 'kind-ok': SFX.wish(); store.set('kind.' + S.session.user.id, b.dataset.at); b.closest('.kindnews')?.remove(); break;
