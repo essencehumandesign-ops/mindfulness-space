@@ -2617,14 +2617,17 @@ const soon = (title, what) => () => `<div class="band"><h1>${title}</h1></div><d
 const TOUR = [
   { t: null, h: '歡迎來到正念空間', b: '花 30 秒，帶你看一下怎麼用。隨時可以按「略過」。' },
   { t: '[data-tour=chips]', h: '1. 選今天的練習', b: '左右滑動，選你想做的練習。清單裡沒有的，按「＋ 自訂」自己取名字，任何正念的事都算。' },
-  { t: '[data-tour=remind]', h: '2. 設定提醒', b: '按 − ＋ 調整提醒時間。時間到會響鐘（Android 手機也會震動），想繼續就繼續。不想被打擾，就選「不提醒」。' },
-  { t: '#tbtns', h: '3. 開始練習', b: '按「開始練習」，碼錶會從 0 開始計時。練完按「結束」，再確認實際分鐘、寫一句觀察。' },
+  { t: '[data-tour=remind]', h: '2. 設定提醒', b: '按 − ＋ 調整提醒時間。時間到會響三聲頌缽，手機鎖著也聽得到（Android 手機也會震動）。不想被打擾，就選「不提醒」。' },
+  { t: '#tbtns', h: '3. 開始練習', b: '按「開始練習」，碼錶會從 0 開始計時。練完按「結束」，再確認實際分鐘、寫一句觀察，選誰可以看到。' },
   { t: '[data-tour=direct]', h: '練完才想到要記？', b: '沒有用碼錶也沒關係，按這裡直接記錄分鐘數。' },
   { t: '[data-tour=badge]', h: '4. 多做幾種，×1.5', b: '同一天做到第 3 種不同的練習，之後每次的分鐘都 ×1.5。' },
-  { t: '[data-tour=pill]', h: '5. 你的小念獸', b: '點這裡進到大巢，把籃子裡的蛋放進巢。之後做那種練習就會幫蛋保溫，滿 40 分鐘孵化。之後做同一種練習，牠就會長大。' },
-  { t: 'nav.tabs', h: '6. 其他地方', b: '下面可以看課程、自己的紀錄、同學的練習，還有和老師私下說話。' },
+  { t: '[data-tour=pill]', h: '5. 你的小念獸', b: '點這裡進到大巢，把籃子裡的蛋放進巢，每個巢上都寫著是哪種練習。做那種練習就會幫蛋保溫，滿 40 分鐘孵化；之後做同一種練習，牠就會長大。' },
+  { t: '.voicerow', h: '6. 需要停一下嗎？', b: '三分鐘呼吸空間會一步一步帶你練習。想聽聲音說明，就打開「語音引導」；只想看文字、聽鐘聲，就關著。' },
+  { t: '.mehead', h: '7. 我的頁面', b: '點你的大頭貼和名字，可以改名字、設定每天的練習提醒、調字體大小，也找得到正念空間的最新課程和聯絡方式。' },
+  { t: 'nav.tabs', h: '8. 其他地方', b: '' },
   { t: null, h: '準備好了', b: '從一個小小的練習開始就好。三分鐘呼吸空間，也是很好的開始。', last: true }
 ];
+const tourBody = st => st.t === 'nav.tabs' ? (isSolo() ? '下面可以看你的念獸、自己的練習紀錄，還有我的頁面。' : '下面可以看課程、自己的紀錄、「大家」裡同學的分享，還有和老師私下說話。') : st.b;
 const tourKey = () => 'tour.' + ((S.profile && S.profile.id) || (S.session && S.session.user && S.session.user.id) || '');
 let tourI = -1;
 function maybeTour() { if ((S.session && (S.session.user.user_metadata || {}).tour_done && !store.get('tour.replay', null)) || store.get(tourKey(), null) || T.run !== 'idle' || tourI >= 0) return; store.set('tour.replay', null); setTimeout(() => { if (tourI >= 0 || store.get(tourKey(), null) || T.run !== 'idle') return; if (location.hash.startsWith('#/today') || !location.hash || location.hash === '#/') startTour(); }, 500); }
@@ -2647,7 +2650,7 @@ function drawTour() {
   else pos = `bottom:${vh - r.top + pad + 12}px;`;
   const dots = TOUR.map((_, i) => `<i class="${i === tourI ? 'on' : ''}"></i>`).join('');
   o.innerHTML = `${hole}<div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-h" style="${pos}left:${(vw - cardW) / 2}px;width:${cardW}px">
-    <h3 id="tour-h">${esc(st.h)}</h3><p>${esc(st.b)}</p>
+    <h3 id="tour-h">${esc(st.h)}</h3><p>${esc(tourBody(st))}</p>
     <div class="tour-dots" aria-hidden="true">${dots}</div>
     <div class="tour-btns">${st.last ? '<span></span>' : '<button class="link" data-tour-act="skip">略過</button>'}
       <span>${tourI > 0 ? '<button class="btn soft" data-tour-act="prev" style="min-height:42px;padding:0 16px">上一步</button>' : ''}
