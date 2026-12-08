@@ -1309,6 +1309,9 @@ routes.me = async () => {
     <div class="seg fzseg" style="grid-template-columns:1fr 1fr">${[[1, '開'], [0, '關']].map(([v, l]) => `<button type="button" class="chip ${store.get('sfx', 1) === v ? 'on' : ''}" aria-pressed="${store.get('sfx', 1) === v}" data-act="sfx" data-v="${v}">${l}</button>`).join('')}</div>
     <button class="btn soft block" data-act="sfx-test" style="margin-top:6px">試聽一下</button>
     <div class="hint" style="font-size:16px">孵蛋、長大、摸念獸、送祝福時的輕柔聲音。練習計時的鐘聲在「今天」頁另外設定。iPhone 開了靜音模式（側邊的靜音鍵）時，可能聽不到聲音。</div>
+    ${VOICE.ok ? `<h2>語音引導</h2>
+    <div class="seg fzseg" style="grid-template-columns:1fr 1fr">${[[1, '開'], [0, '關']].map(([v, l]) => `<button type="button" class="chip ${(VOICE.on() ? 1 : 0) === v ? 'on' : ''}" aria-pressed="${(VOICE.on() ? 1 : 0) === v}" data-act="voice-set" data-v="${v}">${l}</button>`).join('')}</div>
+    <div class="hint" style="font-size:16px">三分鐘呼吸空間、跟念獸一起呼吸時，用聲音說明每一步。用的是手機內建的語音。「今天」頁和練習畫面裡也可以隨時開關。</div>` : ''}
     <h2>我的大頭貼</h2>
     <div class="card me-av">${p ? `${creatureImg(p, 88, { full: true })}<div><b style="font-size:18px">${esc(creatureInfo(p).name)}</b><div class="hint" style="font-size:16px">你的夥伴就是你的大頭貼。在「大家」、和老師的對話、老師的名單裡，都會看到牠。</div></div>`
       : `<img src="img/egg.png" alt="" style="width:70px"><div class="hint" style="font-size:16px">孵出第一隻念獸後，牠就會成為你的夥伴和大頭貼。</div>`}</div>
@@ -2710,6 +2713,7 @@ $app.addEventListener('click', async e => {
     case 'wish-ok': SFX.wish(); store.set('wish.' + S.session.user.id, b.dataset.at); b.closest('.wishline')?.remove(); toast('祝福收下了，也祝福你自己 ♡'); break;
     case 'font': store.set('font', b.dataset.v); applyFont(); render(); break;
     case 'sfx-test': unlockAudio(); SFX.hatch(); setTimeout(() => VOICE.say('聽得到我的聲音嗎？'), 1800); toast('聽不到的話：檢查手機音量、靜音鍵，或藍牙耳機有沒有連著'); break;
+    case 'voice-set': { const nv = +b.dataset.v; store.set('spaceVoice', nv); if (!nv) VOICE.stop(); else { unlockAudio(); VOICE.say('語音引導，打開了。'); } render(); break; }
     case 'sfx': store.set('sfx', +b.dataset.v); if (+b.dataset.v) SFX.wish(); render(); break;
     case 'kind-ok': SFX.wish(); store.set('kind.' + S.session.user.id, b.dataset.at); b.closest('.kindnews')?.remove(); break;
     case 'tog-no': { const { error } = await sb.rpc('decline_together', { p_invite: b.dataset.id }); if (error) toast(niceErr(error)); else { toast('沒關係，下次再一起'); render(); } break; }
