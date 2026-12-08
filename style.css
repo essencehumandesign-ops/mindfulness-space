@@ -819,3 +819,4 @@ a.treemorebtn{display:flex;align-items:center;justify-content:center;text-decora
 .tbio .tcert{font-size:15px;line-height:1.6;background:#f6f3e4;border-radius:12px;padding:10px 12px;color:var(--olive,#5c5a2e);text-align:left}
 .tbio p{font-size:16px;line-height:1.7;margin:0;text-align:left}
 .soc.new .socic{background:var(--gold,#bab87d)}
+.soc.new{grid-column:1/-1}
