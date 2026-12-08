@@ -119,7 +119,9 @@ async function loadAvatars(cid) {
 // 簡單模式：不想玩念獸的人。念獸、蛋、巢都藏起來，牠們在背後照樣長大
 const simple = () => !!(S.session && (S.session.user.user_metadata || {}).simple);
 function myAvatarCreature() { if (simple()) return null; const p = partner(); return p ? { family_id: p.family_id, stage: p.stage, variant_id: p.variant_id } : null; }
+const isTeacherId = uid => !!uid && ((S.klass && S.klass.teacher_id === uid) || (S.myClasses || []).some(x => x.classes.teacher_id === uid) || (S.profile && S.profile.role === 'teacher' && uid === (S.session && S.session.user.id) && !S.member));
 function avatar(uid, name, size = 44, on = false) {
+  if (isTeacherId(uid) && uid !== (S.session && S.session.user.id)) return `<span class="av pic ${on ? 'on' : ''}" style="width:${size}px;height:${size}px"><img src="${TEACHER.photo}" alt="" style="object-fit:cover;border-radius:50%"></span>`;
   const c = uid === (S.session && S.session.user.id) ? (myAvatarCreature() || AV[uid]) : AV[uid];
   if (c) { const i = creatureInfo(c);
     if (i.img) return `<span class="av pic ${on ? 'on' : ''}" style="width:${size}px;height:${size}px;background:${esc(i.fam.color)}22"><img src="${esc(i.img.replace(/^\//, ''))}" alt=""></span>`; }
@@ -1036,19 +1038,48 @@ async function togetherHTML() {
     return `<div class="tog out">${pic}<div class="tog-b"><b>你邀請${name}一起做${pr}</b>${ticks}<span>還有 ${hoursLeft(t.expires_at)} 小時${t.i_did ? '' : ' · 你也要做喔'}</span>
       ${t.i_did ? '' : `<button class="btn soft" data-act="tog-go" data-type="${esc(t.practice_type)}" style="margin-top:6px">現在做${pr}</button>`}</div></div>`;
   }).join('');
-  return `<div class="togbox">${wishLine}${newsHTML}${rows}<button class="btn soft block tog-new" data-act="tog-new">邀請同學一起練習</button></div>`;
+  return `<div class="togbox">${wishLine}${newsHTML}${rows}<button class="btn soft block tog-new" data-act="tog-new">邀請同學或老師一起練習</button></div>`;
   } catch (e) { return ''; }
+}
+// 老師後台：學生邀請老師一起練習
+async function teacherTogetherHTML() {
+  await loadTogether(); const me = S.session.user.id;
+  const rows = TOG.filter(t => t.status !== 'done' || t.done_at).map(t => {
+    const other = t.from_user === me ? t.to_user : t.from_user, name = esc(t.other_name || '同學'), pr = esc(typeName(t.practice_type));
+    if (t.status === 'done') return `<div class="tog done">${avatar(other, t.other_name, 44)}<div class="tog-b"><b>你和${name}一起完成了${pr} ♡</b></div></div>`;
+    const ticks = `<span class="tog-ticks"><i class="${t.i_did ? 'ok' : ''}">${t.i_did ? '✓' : '○'} 你</i><i class="${t.they_did ? 'ok' : ''}">${t.they_did ? '✓' : '○'} ${name}</i></span>`;
+    const go = S.member ? `<button class="btn" data-act="tog-go" data-type="${esc(t.practice_type)}" style="flex:1">好，現在一起做</button>` : `<span class="hint" style="font-size:14px">要一起練習，先在「班級」卡片按「我也想用這個帳號加入練習」。</span>`;
+    return `<div class="tog ${t.to_user === me ? 'in' : 'out'}">${avatar(other, t.other_name, 44)}<div class="tog-b"><b>${t.to_user === me ? `${name}邀請你一起做${pr}` : `你邀請${name}一起做${pr}`}</b>${t.message ? `<span class="tog-msg">「${esc(t.message)}」</span>` : ''}${ticks}<span>還有 ${hoursLeft(t.expires_at)} 小時</span>
+      ${t.i_did ? '' : `<div class="row" style="gap:8px;margin-top:6px">${go}${t.to_user === me ? `<button class="btn soft" data-act="tog-no" data-id="${t.id}" style="flex:none;padding:0 14px">不方便</button>` : ''}</div>`}</div></div>`; }).join('');
+  return rows ? `<h2>一起練習</h2><div class="togbox">${rows}</div>` : '';
+}
+// 老師邀請某位學生一起練習
+function teacherInviteSheet(sid, name) {
+  let type = S.types[0].id;
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h"><h3 id="sheet-h">邀請${esc(name)}一起練習</h3>
+    <div class="hint" style="font-size:15px;text-align:left">24 小時內你們都做了這個練習，就完成一次「一起練習」。學生會在 App 裡看到你的邀請。</div>
+    <div class="chips wrap">${S.types.map(t => `<button class="chip ${t.id === type ? 'on' : ''}" data-t="${t.id}">${esc(t.name_zh)}</button>`).join('')}</div>
+    <input class="input" id="ti-msg" maxlength="60" placeholder="想說的話（可以不寫），例如：今晚一起靜坐吧" style="font-size:17px">
+    <button class="btn block" data-ti="send">送出邀請</button><button class="btn soft block" data-sheet="close">取消</button></div>`;
+  document.body.appendChild(o);
+  o.addEventListener('click', async ev => {
+    const tb = ev.target.closest('[data-t]'); if (tb) { type = tb.dataset.t; o.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === tb)); return; }
+    if (ev.target.closest('[data-ti=send]')) { const { error } = await sb.rpc('send_together', { p_to: sid, p_type: type, p_msg: o.querySelector('#ti-msg').value.trim() || null });
+      if (error) return toast(niceErr(error)); o.remove(); toast('邀請送出了 ♡'); return; }
+    if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
 }
 async function togetherSheet() {
   if (!S.klass) return toast('加入班級後才能邀請同學');
   const me = S.session.user.id;
   const { data } = await sb.from('class_members').select('user_id,nickname').eq('class_id', S.klass.id);
   const mates = (data || []).filter(m => m.user_id !== me && m.user_id !== S.klass.teacher_id);
+  if (S.klass.teacher_id && S.klass.teacher_id !== me) mates.unshift({ user_id: S.klass.teacher_id, nickname: TEACHER.name.replace(/ 博士$/, '') + ' 老師' });
   await loadAvatars(S.klass.id);
   let type = T.type && T.type !== 'custom' ? T.type : S.types[0].id; const pick = new Set();
   const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
-  o.innerHTML = `<div class="sheet bag" role="dialog" aria-modal="true" aria-labelledby="sheet-h"><h3 id="sheet-h">邀請同學一起練習</h3>
-    <div class="hint" style="font-size:16px;text-align:left">24 小時內，你和同學<b>都做了</b>這個練習，就各拿 1 顆蛋（每人每天最多 1 顆）。</div>
+  o.innerHTML = `<div class="sheet bag" role="dialog" aria-modal="true" aria-labelledby="sheet-h"><h3 id="sheet-h">邀請同學或老師一起練習</h3>
+    <div class="hint" style="font-size:16px;text-align:left">24 小時內，你和對方<b>都做了</b>這個練習，就各拿 1 顆蛋（每人每天最多 1 顆）。</div>
     <div class="lab" style="align-self:flex-start;font-size:17px">1. 一起做什麼？</div>
     <div class="chips wrap" id="tg-type">${S.types.map(t => `<button class="chip ${t.id === type ? 'on' : ''}" data-t="${t.id}">${esc(t.name_zh)}</button>`).join('')}</div>
     <div class="lab" style="align-self:flex-start;font-size:17px">2. 邀請誰？（最多 3 位）</div>
@@ -1368,10 +1399,10 @@ routes.me = async () => {
 
     ${isSolo() ? `<h2>有班級代碼了嗎？</h2>
     <div class="card"><div style="font-size:17px;line-height:1.6">報名八週課程後，輸入老師給的代碼就能加入班級。你的念獸和紀錄都會留著。</div><a class="btn block" href="#/join" style="margin-top:8px">輸入班級代碼</a></div>` : ''}
-    <h2 ${isSolo() ? 'hidden' : ''}>邀請同學一起練習</h2>
+    <h2 ${isSolo() ? 'hidden' : ''}>邀請同學或老師一起練習</h2>
     <div class="card invite" ${isSolo() ? 'hidden' : ''}>
       <div style="font-size:17px;line-height:1.6">選一個練習，邀請同學一起做。24 小時內<b>兩個人都做到</b>${simple() ? '，就完成一次「一起練習」。' : '，就各拿 1 顆蛋。'}</div>
-      <button class="btn block" data-act="tog-new">邀請同學一起練習</button>
+      <button class="btn block" data-act="tog-new">邀請同學或老師一起練習</button>
     </div>
 
     ${!isSolo() && (S.myClasses || []).length ? `<h2>我的班級</h2>
@@ -2554,7 +2585,7 @@ routes.teacher = async () => {
     const names = Object.fromEntries((mem.data || []).map(m => [m.user_id, m.nickname || '同學']));
     const threads = []; const seen = new Set();
     for (const m of ms.data || []) if (!seen.has(m.student_id)) { seen.add(m.student_id); threads.push(m); }
-    return head + `<div class="sec">${hint('tinbox', '學生寫給你的訊息都在這裡，有未讀的會排在最上面。點進去就能回覆。')}
+    return head + `<div class="sec">${await teacherTogetherHTML()}${hint('tinbox', '學生寫給你的訊息都在這裡，有未讀的會排在最上面。點進去就能回覆。')}
       ${threads.length ? threads.sort((a, b) => (unread[b.student_id] || 0) - (unread[a.student_id] || 0)).map(m => `<a class="trow" href="#/tstudent?id=${m.student_id}&tab=chat">${avatar(m.student_id, names[m.student_id], 44, true)}
         <span class="trow-main"><b>${esc(names[m.student_id] || '同學')}</b><span class="hint">${m.sender_id === S.session.user.id ? '你：' : ''}${esc((m.body || '（附上一筆紀錄）').slice(0, 34))}</span></span>
         <span class="trow-side"><span class="hint">${timeLabel(m.created_at)}</span>${unread[m.student_id] ? `<span class="dot">${unread[m.student_id]}</span>` : ''}</span></a>`).join('') : '<div class="empty">還沒有學生傳訊息給你。</div>'}</div>`;
@@ -2762,7 +2793,7 @@ routes.tstudent = async () => {
   const allMin = await sb.rpc('teacher_minutes', { p_class: cid, p_user: sid });
   const wk = (allMin.data || ss.data || []).filter(x => x.practiced_on >= ws0);
   const head = `<div class="band"><div class="toprow"><a class="pill" href="#/teacher?tab=students" style="padding:0 14px">‹ 學生</a></div>
-    <h1 class="who">${avatar(sid, name, 52)}${esc(name)}</h1>${clsLine}<div class="sub" style="font-size:14px">本週 ${wk.reduce((a, x) => a + x.actual_min, 0)} 分鐘 · 練了 ${new Set(wk.map(x => x.practiced_on)).size} 天 · 總共 ${(allMin.data || ss.data || []).length} 次練習${allMin.data && allMin.data.length > (ss.data || []).filter(x => x.class_id === cid).length ? `<br>其中 ${allMin.data.length - (ss.data || []).filter(x => x.class_id === cid).length} 次學生選了「只有自己」，只算時間，看不到內容` : ''}</div>
+    <h1 class="who">${avatar(sid, name, 52)}${esc(name)}</h1>${clsLine}<button class="pill" data-act="t-invite" data-id="${sid}" data-name="${esc(name)}" style="margin-top:8px;padding:0 14px">邀請${esc(name)}一起練習</button><div class="sub" style="font-size:14px">本週 ${wk.reduce((a, x) => a + x.actual_min, 0)} 分鐘 · 練了 ${new Set(wk.map(x => x.practiced_on)).size} 天 · 總共 ${(allMin.data || ss.data || []).length} 次練習${allMin.data && allMin.data.length > (ss.data || []).filter(x => x.class_id === cid).length ? `<br>其中 ${allMin.data.length - (ss.data || []).filter(x => x.class_id === cid).length} 次學生選了「只有自己」，只算時間，看不到內容` : ''}</div>
     <div class="ttabs">${[['log', '練習'], ['ws', '學習單'], ['chat', '對話']].map(([k, l]) => `<a href="#/tstudent?id=${sid}&tab=${k}" class="${tab === k ? 'on' : ''}">${l}${k === 'chat' && unreadN ? ` <span class="dot">${unreadN}</span>` : ''}</a>`).join('')}</div></div>`;
   if (tab === 'chat') {
     const att = await attachMap(ms.data || []);
@@ -2922,6 +2953,7 @@ $app.addEventListener('click', async e => {
     case 'roster-del': { const { error } = await sb.rpc('roster_remove', { p_class: b.dataset.cid, p_email: b.dataset.em }); if (error) toast(niceErr(error)); else render(); break; }
     case 'teacher-bio': teacherBioSheet(); break;
     case 'view-switch': viewSheet(); break;
+    case 't-invite': teacherInviteSheet(b.dataset.id, b.dataset.name); break;
     case 'alum-all': alumAllSheet(); break;
     case 'alum-seat': alumSeatSheet(Number(b.dataset.i)); break;
     case 'pick-class': { try { localStorage.setItem('ms_class', b.dataset.id); } catch {} await loadMe(); render(); break; }
