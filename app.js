@@ -316,7 +316,7 @@ function finishPractice() {
   document.getElementById('upsheet')?.remove();
   const sec = elapsed(), min = Math.max(1, Math.round(sec / 60)), planned = T.off ? null : T.min;
   const base = { type: T.type, custom: T.custom, planned, timedSec: sec, note: '', vis: 'class', pre: T.pre || null };
-  const done = (m, extra = {}) => { D = Object.assign({}, base, { min: m, okLong: m }, extra); T.pre = null;
+  const done = (m, extra = {}) => { D = Object.assign({}, base, { min: m, maxMin: m, okLong: m }, extra); T.pre = null;
     store.set('pending', D); T.run = 'idle'; saveT(); stopTrack(); keepAwake(false); go('#/done'); };
   const over = planned ? min > planned : min > 120;
   if (!over) return done(min);
@@ -324,12 +324,12 @@ function finishPractice() {
   o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h"><h3 id="sheet-h">你真的練習了 ${min} 分鐘嗎？</h3>
     <p style="font-size:17px;margin:0;text-align:center">${planned ? '比設定的 ' + planned + ' 分鐘還久。' : '計時器跑了超過 2 小時。'}練很久很棒，只是想確認計時器沒有忘了關 ♡</p>
     <button class="btn block" data-ov="yes">是，記 ${min} 分鐘</button>
-    <button class="btn soft block" data-ov="no">${planned ? '忘了按結束，記設定的 ' + planned + ' 分鐘' : '忘了按結束，我自己填時間'}</button>
+    <button class="btn soft block" data-ov="no">忘了按結束，我要往下修正</button>
     <button class="link" data-ov="back" style="text-align:center">回去繼續練習</button></div>`;
   document.body.appendChild(o);
   o.addEventListener('click', ev => { const b = ev.target.closest('[data-ov]'); if (!b) return; o.remove();
     if (b.dataset.ov === 'yes') done(min);
-    else if (b.dataset.ov === 'no') done(planned || Math.min(min, 120), planned ? {} : { manual: true, okLong: null });
+    else if (b.dataset.ov === 'no') done(min, { fixing: true });
   });
 }
 // 時間到：響鐘，問要繼續還是結束；不按就繼續計時
@@ -678,13 +678,17 @@ routes.done = () => {
     ${simple() ? '' : growHere.length ? `<div class="sandcard">${creatureImg(growHere[0], 56, { full: true, bare: true })}<div style="font-size:15px;line-height:1.5"><b>${growHere.map(c => esc(creatureInfo(c).name)).join('、')}會長大</b><br><span style="font-size:14px;color:var(--olive)">做${esc(t.name_zh)}，只會養${esc((S.families[t.family_id] || {}).name_zh || '')}家族的念獸</span></div></div>`
       : `<div class="sandcard"><img src="img/egg.png" alt=""><div style="font-size:14px;line-height:1.5"><b>蛋正在等你</b><br><span style="font-size:13px;color:var(--olive)">這次練習會放進「${esc(t.name_zh)}巢」孵蛋</span></div></div>`}
     <div class="between"><h2 style="margin:0;font-size:17px">實際練習時間</h2>${D.timedSec != null ? `<span class="hint">碼錶：${Math.max(1, Math.round(D.timedSec / 60))} 分鐘</span>` : ''}</div>
-    ${D.timedSec != null && !D.manual ? `<div class="row" style="justify-content:center"><div class="minbox big"><b id="dmin">${D.min}</b><span>分鐘</span></div></div>
-    <div class="hint">${D.planned && D.min === D.planned && D.timedSec > D.planned * 60 + 59 ? '你選了記設定的時間。' : '計時器記下的時間，就是這次的練習時間。'}</div>` : `<div class="row">
+    ${D.timedSec != null && !D.manual ? `<div class="row">
+      <button type="button" class="round" data-act="dminus" aria-label="往下修正一分鐘">−</button>
+      <div class="minbox big"><b id="dmin">${D.min}</b><span>分鐘</span></div>
+      <span class="round" aria-hidden="true" style="visibility:hidden"></span>
+    </div>
+    <div class="hint">${D.fixing ? '忘了按結束沒關係，按「−」減到你實際練習的時間。' : '這是計時器記下的時間。如果中間忘了按結束，可以按「−」往下修正，但不能增加。'}</div>` : `<div class="row">
       <button type="button" class="round" data-act="dminus" aria-label="減少一分鐘">−</button>
       <div class="minbox big"><b id="dmin">${D.min}</b><span>分鐘</span></div>
       <button type="button" class="round" data-act="dplus" aria-label="增加一分鐘">+</button>
     </div>
-    <div class="hint">${D.timedSec != null ? '填上你實際練習的分鐘數。' : '直接記錄：填上你實際練習的分鐘數。'}</div>`}
+    <div class="hint">直接記錄：填上你實際練習的分鐘數。</div>`}
     ${D.type === 'custom' ? `<label class="lab" for="dcname">練習名稱</label><input class="input" id="dcname" data-bind-d="custom" maxlength="30" value="${esc(D.custom || '')}" placeholder="例如：正念洗碗">` : ''}
     ${D.timedSec == null ? `<label class="lab" for="dtype">練習</label><select class="input" id="dtype" data-bind-d="type">${S.types.map(x => `<option value="${x.id}" ${x.id === D.type ? 'selected' : ''}>${esc(x.name_zh)}</option>`).join('')}</select>` : ''}
     <label class="lab" for="note" style="font-size:17px;margin-top:4px">一句觀察</label>
@@ -2742,7 +2746,7 @@ routes.tstudent = async () => {
   if (tab === 'ws') return head + `<div class="sec">${(ws.data || []).length ? ws.data.map(x => { const a = x.answers || {}; return `<div class="card"><div class="between"><b>${esc((WS[x.kind] || { title: x.kind }).title)}${a.week ? ' · 第 ' + a.week + ' 週' : ''}</b><span class="hint">${dayLabel(twDate(x.created_at)).replace(/^.* · /, '')}</span></div>${(a.q || []).map((q, i) => `<div style="margin-top:8px"><div class="hint" style="font-weight:700">${esc(q)}</div><div style="font-size:15px;line-height:1.7;white-space:pre-wrap">${esc((a.a || [])[i] || '—')}</div></div>`).join('')}<div class="hint" style="margin-top:6px">${({ class: '分享給同學', teacher: '只給老師看', private: '只有自己' }[x.visibility] || '')}</div></div>`; }).join('') : '<div class="empty">還沒有學習單。</div>'}<div style="height:12px"></div></div>`;
   let last = '', list = '';
   for (const x of ss.data || []) { if (x.practiced_on !== last) { list += `<div class="hint" style="margin-top:6px;font-weight:700">${dayLabel(x.practiced_on)}</div>`; last = x.practiced_on; }
-    list += `<div class="card"><div class="between"><b>${esc(x.custom_name || typeName(x.practice_type))}</b><span class="hint">${x.actual_min} 分鐘${x.planned_min ? '（設定 ' + x.planned_min + '）' : ''}${x.manual ? ' <span class="mtag">手動</span>' : ''}</span></div>${x.note ? `<div style="font-size:15px;line-height:1.6;margin-top:4px">${esc(x.note)}</div>` : ''}<div class="hint" style="margin-top:4px">${({ class: '分享給同學', teacher: '只給老師看', private: '只有自己' }[x.visibility] || '')}</div></div>`; }
+    list += `<div class="card"><div class="between"><b>${esc(x.custom_name || typeName(x.practice_type))}</b><span class="hint">${x.actual_min} 分鐘${x.planned_min ? '（設定 ' + x.planned_min + '）' : ''}${x.manual ? ' <span class="mtag">手動</span>' : ''}${x.corrected ? ' <span class="mtag">修正</span>' : ''}</span></div>${x.note ? `<div style="font-size:15px;line-height:1.6;margin-top:4px">${esc(x.note)}</div>` : ''}<div class="hint" style="margin-top:4px">${({ class: '分享給同學', teacher: '只給老師看', private: '只有自己' }[x.visibility] || '')}</div></div>`; }
   return head + `<div class="sec">${list || '<div class="empty">還沒有練習紀錄。</div>'}<div style="height:12px"></div></div>`;
 };
 
@@ -2917,7 +2921,7 @@ $app.addEventListener('click', async e => {
       store.set('pending', D); go('#/done'); break;
     }
     case 'dminus': D.min = Math.max(1, D.min - 1); store.set('pending', D); document.getElementById('dmin').textContent = D.min; break;
-    case 'dplus': D.min = Math.min(600, D.min + 1); store.set('pending', D); document.getElementById('dmin').textContent = D.min; break;
+    case 'dplus': D.min = Math.min(D.timedSec != null && !D.manual && D.maxMin ? D.maxMin : 600, D.min + 1); store.set('pending', D); document.getElementById('dmin').textContent = D.min; break;
     case 'vis': D.vis = b.dataset.v; store.set('pending', D); rerender(); break;
     case 'post': D.post = D.post === +b.dataset.v ? null : +b.dataset.v; store.set('pending', D); rerender(); break;
     case 'alum': D.alum = b.checked; store.set('pending', D); break;
@@ -3048,7 +3052,7 @@ $app.addEventListener('submit', async e => {
       toast(v.daily_on || v.bell_on ? '提醒設定好了 ♡' : '提醒都關掉了'); render();
     } else if (kind === 'done') {
       if (D.type === 'custom' && !(D.custom || '').trim()) throw new Error('先幫自訂練習取個名字');
-      if ((D.planned ? D.min > D.planned : D.min > 120) && D.okLong !== D.min) {
+      if (!(D.timedSec != null && !D.manual) && (D.planned ? D.min > D.planned : D.min > 120) && D.okLong !== D.min) {
         f.querySelector('.longask')?.remove();
         const box = Object.assign(document.createElement('div'), { className: 'longask', role: 'alert' });
         box.innerHTML = `<b>你真的練習了 ${D.min} 分鐘嗎？</b><span>${D.planned ? '比設定的 ' + D.planned + ' 分鐘還久，' : ''}練很久很棒，只是想確認計時器沒有忘了關 ♡</span><div class="row" style="gap:8px"><button type="button" class="btn" data-long="yes" style="flex:1;white-space:nowrap">沒錯，存起來</button><button type="button" class="btn soft" data-long="fix" style="flex:1">我改一下</button></div>`;
@@ -3060,7 +3064,8 @@ $app.addEventListener('submit', async e => {
       const { data, error } = await sb.rpc('complete_practice', {
         p_type: D.type, p_actual: D.min, p_planned: D.planned, p_custom: D.type === 'custom' ? D.custom : null,
         p_note: D.note || null, p_visibility: isSolo() ? 'private' : D.vis, p_class: S.member ? S.member.class_id : null,
-        p_manual: D.timedSec == null || !!D.manual
+        p_manual: D.timedSec == null || !!D.manual,
+        p_corrected: D.timedSec != null && !D.manual && D.maxMin != null && D.min < D.maxMin
       });
       if (error) throw error;
       if ((D.att || D.pre || D.post || (S.alumni && D.alum && D.vis === 'class')) && data && data.session_id) await sb.rpc('set_session_extras', { p_session: data.session_id, p_attitude: D.att || null, p_pre: D.pre || null, p_post: D.post || null, p_alumni: S.alumni && D.alum && D.vis === 'class' ? true : null });
