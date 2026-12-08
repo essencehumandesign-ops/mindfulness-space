@@ -170,6 +170,7 @@ function unlockAudio() {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     if (audio.state === 'suspended') audio.resume();
     if (!audio.__primed) { const b = audio.createBuffer(1, 1, 22050), src = audio.createBufferSource(); src.buffer = b; src.connect(audio.destination); src.start(0); audio.__primed = true; }
+    if (!BOWL_BUF) loadBowl();
   } catch {}
   keepMediaSession();
 }
@@ -230,11 +231,20 @@ const SFX = (() => {
       for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(Math.cos(Math.PI * i / n * .5), 2);
       const src = a.createBufferSource(), fl = a.createBiquadFilter(), v = a.createGain(); src.buffer = buf; fl.type = 'lowpass'; fl.frequency.setValueAtTime(1000, t); fl.frequency.linearRampToValueAtTime(300, t + 5.8); v.gain.value = .05;
       src.connect(fl).connect(v).connect(a.destination); src.start(t); }),
-    space: () => play(t => { tone(261.63, t, 7, .14); tone(392, t + .01, 6, .05); })                      // 開始與結束的頌缽                         // 放蛋入巢
+    space: () => play(t => { if (!playBowl(t, .7)) { loadBowl(); tone(261.63, t, 7, .14); tone(392, t + .01, 6, .05); } })                      // 開始與結束的頌缽                         // 放蛋入巢
   };
 })();
+// 真的頌缽聲（錄成檔案），App 開著時直接播；計時器鎖螢幕用的音軌也用同一個頌缽
+let BOWL_BUF = null, BELL_TAIL = null;
+const SIL_FRAME = Uint8Array.from(atob('//NExAAAAANIAAAAAExBTUUzLjEwMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'), c => c.charCodeAt(0)); // 24 毫秒的無聲 MP3 幀
+fetch('sounds/bell-tail.mp3').then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) BELL_TAIL = new Uint8Array(b); }).catch(() => {});
+let bowlRaw = fetch('sounds/bowl.mp3').then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+async function loadBowl() { if (BOWL_BUF || !audio) return BOWL_BUF; try { const raw = await bowlRaw; if (!raw) return null; BOWL_BUF = await audio.decodeAudioData(raw.slice(0)); } catch {} return BOWL_BUF; }
+function playBowl(t, g = .9) { if (!audio || !BOWL_BUF) return false; const src = audio.createBufferSource(), v = audio.createGain(); src.buffer = BOWL_BUF; v.gain.value = g; src.connect(v).connect(audio.destination); src.start(t); return true; }
 function bell() {
   if (!audio) return;
+  if (BOWL_BUF) { const t = audio.currentTime + .02; playBowl(t); playBowl(t + 4, .75); playBowl(t + 8, .6); return; }
+  loadBowl();
   const t0 = audio.currentTime;
   [0, 2.2, 4.4].forEach(d => [[528, .5], [1056, .18], [1584, .08]].forEach(([f, g]) => {
     const o = audio.createOscillator(), v = audio.createGain();
@@ -248,6 +258,14 @@ function bell() {
 // 這樣手機螢幕關掉、切到別的 App 時，時間到了也會響。
 let timerEl = null, timerUrl = null;
 function buildTrack(sec) {
+  if (BELL_TAIL) { // 無聲 MP3 幀接上頌缽，檔案小、聲音好
+    const n = Math.max(1, Math.round(sec / .024)), K = 1000, chunk = new Uint8Array(K * SIL_FRAME.length);
+    for (let i = 0; i < K; i++) chunk.set(SIL_FRAME, i * SIL_FRAME.length);
+    const parts = []; for (let i = 0; i < Math.floor(n / K); i++) parts.push(chunk);
+    const rest = n % K; if (rest) parts.push(chunk.subarray(0, rest * SIL_FRAME.length));
+    parts.push(BELL_TAIL);
+    return URL.createObjectURL(new Blob(parts, { type: 'audio/mpeg' }));
+  }
   const sr = sec <= 3600 ? 4000 : 2000, tail = 14, n = Math.ceil((sec + tail) * sr);
   const buf = new ArrayBuffer(44 + n), v = new DataView(buf), w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
   w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
@@ -331,12 +349,13 @@ async function render() {
   catch (e) { show(`<div class="soon">出了點問題：${esc(niceErr(e))}<br><button class="btn" data-act="reload">再試一次</button></div>`); }
 }
 function show(html, nav = false, active = '') {
+  show.keepY = window.scrollY;
   $app.classList.toggle('no-nav', !nav);
   $app.innerHTML = html + (nav ? navBar(active) : '');
   if (active === 'today') { updateTimerUI(); maybeTour(); setTimeout(() => { if (location.hash.startsWith('#/today') || !location.hash || location.hash === '#/') maybeGreet(); }, 700); }
   if (active === 'result') resultFx();
   if (active === 'companion') startWander();
-  window.scrollTo(0, 0);
+  const here = location.hash; if (here !== show.last) window.scrollTo(0, 0); else window.scrollTo(0, show.keepY || 0); show.last = here;
   if (nav) refreshBadge();
 }
 function navBar(a) {
@@ -990,7 +1009,7 @@ const VOICE = (() => {
     return vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /zh[-_](HK|Hant)/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null; };
   if (ok) { try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; } catch {} }
   return {
-    ok, on: () => ok && store.get('spaceVoice', 1) !== 0,
+    ok, on: () => ok && store.get('spaceVoice', 0) === 1,
     // 排隊說：不會打斷正在說的話；done 在全部說完時呼叫（沒有語音時馬上呼叫）
     say(lines, done) { if (!this.on()) { done && done(); return; } try { const v = pick(); const arr = [].concat(lines); let left = arr.length; let fired = false;
       const fin = () => { if (!fired) { fired = true; done && done(); } };
