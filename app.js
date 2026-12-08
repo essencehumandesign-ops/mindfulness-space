@@ -85,6 +85,8 @@ async function loadMe() {
   S.myClassIds = mem.map(x => x.class_id);
   S.alumni = mem.some(x => x.classes.alumni_open && x.classes.ends_on && x.classes.ends_on < todayTW());
   S.teaching = c.data || [];
+  // 管理者（創辦人）看得到所有班級
+  if (S.profile && S.profile.is_admin) { const all = await sb.from('classes').select('*').order('starts_on', { ascending: false }); if (!all.error) S.teaching = all.data || []; }
 }
 
 async function loadGame() {
@@ -2395,7 +2397,9 @@ routes.teacher = async () => {
   const st = {};
   for (const x of ss.data || []) { const o = st[x.user_id] = st[x.user_id] || { wk: 0, days: new Set(), last: '' , total: 0 };
     o.total += x.actual_min; if (x.practiced_on >= ws0) { o.wk += x.actual_min; o.days.add(x.practiced_on); } if (x.practiced_on > o.last) o.last = x.practiced_on; }
-  const mems = (mem.data || []).filter(m => m.user_id !== S.session.user.id);
+  const pq = (mem.data || []).length ? await sb.from('profiles').select('id,is_admin').in('id', mem.data.map(m => m.user_id)) : { data: [] };
+  const adminIds = new Set((pq.data || []).filter(x => x.is_admin).map(x => x.id));
+  const mems = (mem.data || []).filter(m => m.user_id !== S.session.user.id && m.user_id !== cls.teacher_id && !adminIds.has(m.user_id));
   const others = S.teaching.filter(c => c.id !== cid);
   const oq = others.length && mems.length ? await sb.from('class_members').select('user_id,class_id').in('class_id', others.map(c => c.id)).in('user_id', mems.map(m => m.user_id)) : { data: [] };
   const alsoIn = {}; for (const x of oq.data || []) (alsoIn[x.user_id] = alsoIn[x.user_id] || []).push((others.find(c => c.id === x.class_id) || {}).name);
@@ -2433,6 +2437,12 @@ async function teacherClasses() {
   const edit = qs().get('edit');
   const rq = S.teaching.length ? await sb.from('class_roster').select('class_id,email') : { data: [] };
   const mq = S.teaching.length ? await sb.from('class_members').select('class_id,user_id').in('class_id', S.teaching.map(c => c.id)) : { data: [] };
+  const isAdm = !!S.profile.is_admin;
+  const tl = isAdm ? await sb.rpc('teacher_list') : { data: [] };
+  const TL = Array.isArray(tl.data) ? tl.data : [];
+  const tName = id => (TL.find(t => t.id === id) || {}).name || '';
+  const tPick = (sel, name) => isAdm && TL.length ? `<label class="lab" for="${name}">帶課老師</label><select class="input" id="${name}" name="teacher">${TL.map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
+      <div class="hint" style="font-size:14px">學員在「老師」分頁會看到這位老師的名字，訊息也是傳給這位老師。</div>` : '';
   const rN = id => (rq.data || []).filter(x => x.class_id === id).length;
   const mN = id => (mq.data || []).filter(x => x.class_id === id && x.user_id !== S.session.user.id).length;
   const st = c => c.ends_on && c.ends_on < todayTW() ? '已結業' : (c.starts_on && c.starts_on > todayTW() ? '還沒開課' : '上課中');
@@ -2441,6 +2451,7 @@ async function teacherClasses() {
       <label class="lab" for="en">班級名稱</label><input class="input" id="en" name="name" value="${esc(c.name)}" required>
       <label class="lab" for="ec">班級代碼</label><input class="input code" id="ec" name="code" value="${esc(c.code)}" maxlength="16" autocapitalize="characters" required>
       <div class="hint" style="font-size:14px">改代碼不會影響已經加入的學員，只是之後要用新的代碼加入。</div>
+      ${tPick(c.teacher_id, 'et')}
       <label class="lab" for="es">上課時間</label><input class="input" id="es" name="schedule" value="${esc(c.schedule || '')}">
       <div class="grid2"><div><label class="lab" for="e1">開課</label><input class="input" id="e1" name="starts" type="date" value="${esc(c.starts_on || '')}" required></div>
       <div><label class="lab" for="e2">結業</label><input class="input" id="e2" name="ends" type="date" value="${esc(c.ends_on || '')}" required></div></div>
@@ -2449,6 +2460,7 @@ async function teacherClasses() {
       <div class="between"><b style="font-size:19px">${esc(c.name)}</b><span class="badge ${st(c) === '已結業' ? 'done' : ''}">${st(c)}</span></div>
       <div class="hint" style="font-size:15px">${c.schedule ? esc(c.schedule) + ' · ' : ''}${esc(c.starts_on || '')} 到 ${esc(c.ends_on || '')}</div>
       <div class="hint" style="font-size:15px">班級代碼 <b class="codebig">${esc(c.code)}</b></div>
+      ${isAdm && tName(c.teacher_id) ? `<div class="hint" style="font-size:15px">帶課老師：<b style="color:var(--ink)">${esc(tName(c.teacher_id))}</b></div>` : ''}
       <a class="btn block" href="#/teacher?tab=roster&c=${c.id}">學員名單 · 已加入 ${mN(c.id)} 位${rN(c.id) ? `（登記 ${rN(c.id)} 個 email）` : ''} ›</a>
       <a class="btn soft block" href="#/teacher?tab=classes&edit=${c.id}">修改名稱、代碼、日期</a>
       <div class="alumrow"><span><b>校友圈</b><br><span class="hint" style="font-size:14px">${c.alumni_open ? '已開放：這班結業後，同學可以進入校友圈' : '還沒開放：這班結業後，同學看不到校友圈'}</span></span><button class="btn ${c.alumni_open ? 'soft' : ''}" data-act="alum-open" data-id="${c.id}" data-v="${c.alumni_open ? '' : '1'}" style="min-height:40px;padding:0 14px;font-size:14px;white-space:nowrap">${c.alumni_open ? '關閉' : '開放'}</button></div>
@@ -2463,6 +2475,7 @@ async function teacherClasses() {
     <div class="hint" style="font-size:14px">學員會看到這個名稱，建議寫上課程和期別。</div>
     <label class="lab" for="cc">班級代碼</label><input class="input code" id="cc" name="code" placeholder="例如：MBSR2701" maxlength="16" autocapitalize="characters" required>
     <div class="hint" style="font-size:14px">英文字母和數字，4 到 16 個字，好記就好。名單上的學員不用輸入代碼；臨時報名的人才需要。</div>
+    ${tPick((TL.find(t => t.id !== S.session.user.id) || TL[0] || {}).id, 'ct')}
     <label class="lab" for="cs">上課時間</label><input class="input" id="cs" name="schedule" placeholder="例如：每週六上午 9:30">
     <div class="grid2"><div><label class="lab" for="c1">開課</label><input class="input" id="c1" name="starts" type="date" value="${iso(d)}" required></div>
     <div><label class="lab" for="c2">結業</label><input class="input" id="c2" name="ends" type="date" value="${iso(end)}" required></div></div>
@@ -2772,10 +2785,12 @@ $app.addEventListener('submit', async e => {
     } else if (kind === 'new-class') {
       const { data, error } = await sb.rpc('create_class', { p_name: String(fd.get('name')).trim(), p_schedule: String(fd.get('schedule')).trim(), p_starts: fd.get('starts'), p_ends: fd.get('ends'), p_code: String(fd.get('code') || '').trim() });
       if (error) throw error;
+      const tch = fd.get('teacher'); if (tch && tch !== data.teacher_id) { const r2 = await sb.rpc('set_class_teacher', { p_class: data.id, p_teacher: tch }); if (r2.error) throw r2.error; }
       await loadMe(); store.set('tc', data.id); toast('班級建好了，接著加入學員的 email'); go('#/teacher?tab=roster&c=' + data.id);
     } else if (kind === 'edit-class') {
       const { error } = await sb.rpc('update_class', { p_class: f.dataset.id, p_name: String(fd.get('name')), p_code: String(fd.get('code')), p_schedule: String(fd.get('schedule') || ''), p_starts: fd.get('starts'), p_ends: fd.get('ends') });
       if (error) throw error;
+      const tch = fd.get('teacher'); if (tch) { const r2 = await sb.rpc('set_class_teacher', { p_class: f.dataset.id, p_teacher: tch }); if (r2.error) throw r2.error; }
       await loadMe(); toast('改好了'); go('#/teacher?tab=classes');
     } else if (kind === 'ws') {
       const qa = [...f.querySelectorAll('textarea')]; const a = qa.map(t => t.value.trim());
