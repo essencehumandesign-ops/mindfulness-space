@@ -836,3 +836,11 @@ a.treemorebtn{display:flex;align-items:center;justify-content:center;text-decora
 .viewopt b{font-size:18px}.viewopt span{font-size:14px;color:var(--ink2)}.viewopt.on{border:2px solid var(--teal-d);background:#eef4f2}
 body:has(#sheet) .viewpill,body:has(#tour) .viewpill{display:none}
 .tg{display:flex;flex-direction:column;gap:10px}.tg p{margin:0;font-size:16px;line-height:1.7}.tguide h2{margin-top:18px}
+.kindchip{position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.xfields{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:#fff;margin:8px 0}.xfields summary{font-weight:700;cursor:pointer;font-size:16px}
+.xfields[open] summary{margin-bottom:6px}
+.cinfo summary{display:flex;justify-content:space-between;align-items:center;cursor:pointer;list-style:none}.cinfo summary::-webkit-details-marker{display:none}
+.cinfo[open]{display:flex;flex-direction:column;gap:10px}.cintro{font-size:16px;line-height:1.7;margin:0}
+.cinforows{display:flex;flex-direction:column;gap:6px}.cinforows div{display:flex;gap:10px;font-size:15px}.cinforows span{flex:none;width:42px;color:var(--ink2)}
+.cflow ol{margin:6px 0 0;padding-left:22px;font-size:15px;line-height:1.8}.cinfo .tstrip{margin:0}
+.wlist{margin:8px 0 0;padding-left:20px;font-size:16px;line-height:1.8}

@@ -83,7 +83,7 @@ async function loadMe() {
   let pick = null; try { pick = localStorage.getItem('ms_class'); } catch {}
   S.member = S.myActive.find(x => x.class_id === pick) || mem[0] || null; S.klass = S.member ? S.member.classes : null;
   S.myClassIds = mem.map(x => x.class_id);
-  S.alumni = mem.some(x => x.classes.alumni_open && x.classes.ends_on && x.classes.ends_on < todayTW());
+  S.alumni = mem.some(x => x.classes.alumni_open && x.classes.kind !== 'workshop' && x.classes.ends_on && x.classes.ends_on < todayTW());
   S.teaching = c.data || [];
   // 管理者（創辦人）看得到所有班級
   if (S.profile && S.profile.is_admin) { const all = await sb.from('classes').select('*').order('starts_on', { ascending: false });
@@ -1934,7 +1934,34 @@ const qs = () => new URLSearchParams((location.hash.split('?')[1]) || '');
 const memberName = {};
 
 // ---------- course ----------
+const lines = t => String(t || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
+function classInfoCard(k, open) {
+  const flow = lines(k.flow);
+  return `<details class="card cinfo" ${open ? 'open' : ''}><summary><b>📍 ${k.kind === 'workshop' ? '工作坊資訊' : '課程資訊'}</b><span class="hint">時間、地點、注意事項</span></summary>
+    ${k.intro ? `<p class="cintro">${esc(k.intro)}</p>` : ''}
+    <div class="cinforows">
+      ${k.schedule ? `<div><span>時間</span><b>${esc(k.schedule)}</b></div>` : ''}
+      ${k.starts_on ? `<div><span>日期</span><b>${esc(k.starts_on)}${k.kind !== 'workshop' && k.ends_on ? ' 到 ' + esc(k.ends_on) : ''}</b></div>` : ''}
+      ${k.location ? `<div><span>地點</span><b>${esc(k.location)}</b></div>` : ''}
+    </div>
+    ${teacherStrip()}
+    ${flow.length ? `<div class="cflow"><b>流程</b><ol>${flow.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
+    ${k.notes ? `<div class="relwarn"><b>參加前請注意</b><span>${esc(k.notes)}</span></div>` : ''}
+    ${k.info_link ? `<a class="btn soft block" href="${esc(k.info_link)}" target="_blank" rel="noopener">看官網的完整介紹 ›</a>` : ''}
+  </details>`;
+}
+function workshopPage(k) {
+  const after = k.starts_on && todayTW() >= k.starts_on;
+  const kp = lines(k.key_points), hw = lines(k.homework);
+  const keyCard = `<div class="card"><b style="font-size:17px">✨ 課堂重點</b>${kp.length ? `<ul class="wlist">${kp.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<div class="hint" style="font-size:15px;margin-top:6px">${after ? '老師正在整理這次的重點，過幾天再回來看看。' : '工作坊結束後，老師會在這裡整理重點。'}</div>`}</div>`;
+  const hwCard = `<div class="card"><b style="font-size:17px">🏠 回家練習</b>${hw.length ? `<ul class="wlist">${hw.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<div class="hint" style="font-size:15px;margin-top:6px">${after ? '老師會在這裡放接下來可以做的練習。' : '工作坊結束後，這裡會有回家可以做的練習。'}</div>`}
+    <div class="hint" style="font-size:15px;margin-top:6px">工作坊後 30 天，都可以在 App 裡練習、和同學分享、問老師問題。</div>
+    <a class="btn block" href="#/today" style="margin-top:10px">開始練習</a></div>`;
+  return `<div class="band"><h1>${esc(k.name)}</h1><div class="sub">${after ? '謝謝你來參加。把這份覺察，帶回日常生活。' : '期待和你見面。'}</div></div>
+  <div class="sec">${after ? keyCard + hwCard + classInfoCard(k, false) : classInfoCard(k, true) + keyCard + hwCard}<div style="height:8px"></div></div>`;
+}
 routes.course = async () => {
+  if (S.klass && S.klass.kind === 'workshop') return workshopPage(S.klass);
   const cur = currentWeek(); const curN = cur ? cur.week : 1;
   const n = Number(qs().get('w')) || curN;
   const w = S.weeks.find(x => x.week === n) || S.weeks[0];
@@ -1944,6 +1971,7 @@ routes.course = async () => {
   <div class="band"><h1>八週課程</h1><div class="chips" style="margin:0 -22px">${tabs}</div></div>
   <div class="sec">
     ${hint('course', '每週上完課，回來這裡看本週重點和回家練習。目前是第 <b>' + curN + '</b> 週，也可以點上面的數字看其他週。')}
+    ${S.klass && (S.klass.location || S.klass.schedule || S.klass.notes) ? classInfoCard(S.klass, false) : ''}
     <div class="row" style="align-items:flex-start"><div class="orb" style="width:52px;height:52px;box-shadow:none;font-size:22px;font-weight:700">${w.week}</div><div><h2 style="font-size:20px">${esc(w.theme)}</h2><div class="hint">${esc(w.subtitle || '')}</div></div></div>
     <div class="card"><b style="font-size:15px">本週重點</b><div style="font-size:15px;line-height:1.7;margin-top:6px">${esc(w.focus || '')}</div></div>
     <div class="card"><b style="font-size:15px">回家練習</b>
@@ -2506,6 +2534,8 @@ routes.tguide = () => {
       '<b>1. 建立班級</b>：後台上面的「班級」→ 最下面「建立新班級」。填班級名稱（學員看得到，建議寫課程和期別）、你自己取的班級代碼、上課時間、開課和結業日期。',
       '<b>2. 加入學員 email</b>：建好會直接到這一班的「學員名單」。把報名學員的 email 貼上（一行一個或用逗號隔開都可以）。學員用這個 email 登入，就會<b>自動加入這班</b>。',
       '<b>3. 臨時報名的人</b>：把班級代碼給他，他登入後輸入代碼也能加入。',
+      '<b>類型</b>：選「八週課程」或「一日工作坊」。一日工作坊的學員看不到八週的每週內容，結業日預設是工作坊後 30 天，結束後不會進校友圈。',
+      '<b>課程資訊</b>：建班時打開「課程資訊」，可以填地點、簡介、流程、參加前請注意，學員會在「課程」看到。工作坊的「課堂重點」和「回家練習」可以上完課再回來填（班級卡片上的「修改」）。',
       '<b>結業日很重要</b>：學員的練習分鐘數算進哪一班、什麼時候變成校友，都是看開課和結業日期。'])}
     ${sec('每週要看的地方', [
       '<b>全班狀況</b>：這週全班練了多少、大家注意到哪些正念態度。',
@@ -2534,6 +2564,21 @@ routes.tguide = () => {
     <div style="height:20px"></div>
   </div>`;
 };
+function classExtraFields(c = {}) {
+  const ta = (n, l, ph, v, rows = 3) => `<label class="lab" for="x-${n}">${l}</label><textarea class="input" id="x-${n}" name="${n}" rows="${rows}" placeholder="${ph}" style="font-size:16px">${esc(v || '')}</textarea>`;
+  return `<details class="xfields" ${c.id ? '' : ''}><summary>課程資訊（學員會在「課程」看到）</summary>
+    <label class="lab" for="x-loc">地點</label><input class="input" id="x-loc" name="location" value="${esc(c.location || '')}" placeholder="例如：正念空間教室｜台南市北區大興街">
+    ${ta('intro', '簡介', '一兩句話介紹這堂課', c.intro, 2)}
+    ${ta('flow', '流程（一行一步）', '例如：\n安頓｜回到呼吸\n洗禮｜頌缽音景', c.flow, 4)}
+    ${ta('notes', '參加前請注意', '例如：懷孕期間請先諮詢醫師', c.notes, 3)}
+    ${ta('key_points', '課堂重點（一行一點，上完課再填也可以）', '例如：聲音是回到當下的錨點', c.key_points, 3)}
+    ${ta('homework', '回家練習（一行一項）', '例如：每天睡前 5 分鐘，聽一段頌缽聲', c.homework, 3)}
+    <label class="lab" for="x-link">官網介紹網址</label><input class="input" id="x-link" name="info_link" value="${esc(c.info_link || '')}" placeholder="https://mindfulness-space.com/...">
+  </details>`;
+}
+const extraVals = fd => Object.fromEntries(['location', 'intro', 'flow', 'notes', 'key_points', 'homework', 'info_link', 'kind'].map(k => [k, String(fd.get(k) || '').trim() || (k === 'kind' ? 'mbsr8' : null)]));
+const kindPick = (v = 'mbsr8') => `<label class="lab">類型</label><div class="seg fzseg" style="grid-template-columns:1fr 1fr">${[['mbsr8', '八週課程'], ['workshop', '一日工作坊']].map(([k, l]) => `<label class="chip kindchip ${v === k ? 'on' : ''}"><input type="radio" name="kind" value="${k}" ${v === k ? 'checked' : ''} style="position:absolute;opacity:0">${l}</label>`).join('')}</div>
+  <div class="hint" style="font-size:14px">一日工作坊：學員看不到八週的每週內容，「課程」會變成這場工作坊的資訊、重點和回家練習；結業日預設是工作坊後 30 天，結束後不會進校友圈。</div>`;
 async function teacherClasses() {
   const d = new Date(); const iso = x => x.toISOString().slice(0, 10); const end = new Date(d.getTime() + 55 * 864e5);
   const edit = qs().get('edit');
@@ -2554,18 +2599,21 @@ async function teacherClasses() {
       <label class="lab" for="ec">班級代碼</label><input class="input code" id="ec" name="code" value="${esc(c.code)}" maxlength="16" autocapitalize="characters" required>
       <div class="hint" style="font-size:14px">改代碼不會影響已經加入的學員，只是之後要用新的代碼加入。</div>
       ${tPick(c.teacher_id, 'et')}
+      ${kindPick(c.kind)}
       <label class="lab" for="es">上課時間</label><input class="input" id="es" name="schedule" value="${esc(c.schedule || '')}">
       <div class="grid2"><div><label class="lab" for="e1">開課</label><input class="input" id="e1" name="starts" type="date" value="${esc(c.starts_on || '')}" required></div>
       <div><label class="lab" for="e2">結業</label><input class="input" id="e2" name="ends" type="date" value="${esc(c.ends_on || '')}" required></div></div>
+      ${classExtraFields(c)}
       <button class="btn block">儲存</button><a class="btn soft block" href="#/teacher?tab=classes">取消</a></form>`
     : `<div class="card clscard">
       <div class="between"><b style="font-size:19px">${esc(c.name)}</b><span class="badge ${st(c) === '已結業' ? 'done' : ''}">${st(c)}</span></div>
+      <div class="hint" style="font-size:14px">${c.kind === 'workshop' ? '一日工作坊' : '八週課程'}${c.location ? ' · ' + esc(c.location) : ''}</div>
       <div class="hint" style="font-size:15px">${c.schedule ? esc(c.schedule) + ' · ' : ''}${esc(c.starts_on || '')} 到 ${esc(c.ends_on || '')}</div>
       <div class="hint" style="font-size:15px">班級代碼 <b class="codebig">${esc(c.code)}</b></div>
       ${isAdm && tName(c.teacher_id) ? `<div class="hint" style="font-size:15px">帶課老師：<b style="color:var(--ink)">${esc(tName(c.teacher_id))}</b></div>` : ''}
       <a class="btn block" href="#/teacher?tab=roster&c=${c.id}">學員名單 · 已加入 ${mN(c.id)} 位${rN(c.id) ? `（登記 ${rN(c.id)} 個 email）` : ''} ›</a>
-      <a class="btn soft block" href="#/teacher?tab=classes&edit=${c.id}">修改名稱、代碼、日期</a>
-      <div class="alumrow"><span><b>校友圈</b><br><span class="hint" style="font-size:14px">${c.alumni_open ? '已開放：這班結業後，同學可以進入校友圈' : '還沒開放：這班結業後，同學看不到校友圈'}</span></span><button class="btn ${c.alumni_open ? 'soft' : ''}" data-act="alum-open" data-id="${c.id}" data-v="${c.alumni_open ? '' : '1'}" style="min-height:40px;padding:0 14px;font-size:14px;white-space:nowrap">${c.alumni_open ? '關閉' : '開放'}</button></div>
+      <a class="btn soft block" href="#/teacher?tab=classes&edit=${c.id}">修改班級和課程資訊</a>
+      ${c.kind === 'workshop' ? '' : `<div class="alumrow"><span><b>校友圈</b><br><span class="hint" style="font-size:14px">${c.alumni_open ? '已開放：這班結業後，同學可以進入校友圈' : '還沒開放：這班結業後，同學看不到校友圈'}</span></span><button class="btn ${c.alumni_open ? 'soft' : ''}" data-act="alum-open" data-id="${c.id}" data-v="${c.alumni_open ? '' : '1'}" style="min-height:40px;padding:0 14px;font-size:14px;white-space:nowrap">${c.alumni_open ? '關閉' : '開放'}</button></div>`}
       ${S.member && S.member.class_id === c.id ? '' : `<button class="link" data-act="teacher-join" data-code="${esc(c.code)}">我也想用這個帳號加入練習</button>`}</div>`;
   return `<div class="sec"><h2>我的班級</h2>
     ${S.teaching.length ? S.teaching.map(card).join('') : '<div class="empty">還沒有班級。從下面建立第一個班。</div>'}
@@ -2578,10 +2626,12 @@ async function teacherClasses() {
     <label class="lab" for="cc">班級代碼</label><input class="input code" id="cc" name="code" placeholder="例如：MBSR2701" maxlength="16" autocapitalize="characters" required>
     <div class="hint" style="font-size:14px">英文字母和數字，4 到 16 個字，好記就好。名單上的學員不用輸入代碼；臨時報名的人才需要。</div>
     ${tPick((TL.find(t => t.id !== S.session.user.id) || TL[0] || {}).id, 'ct')}
+    ${kindPick('mbsr8')}
     <label class="lab" for="cs">上課時間</label><input class="input" id="cs" name="schedule" placeholder="例如：每週六上午 9:30">
     <div class="grid2"><div><label class="lab" for="c1">開課</label><input class="input" id="c1" name="starts" type="date" value="${iso(d)}" required></div>
     <div><label class="lab" for="c2">結業</label><input class="input" id="c2" name="ends" type="date" value="${iso(end)}" required></div></div>
-    <div class="hint">結業之後，可以在班級卡片上選擇要不要開放校友圈。</div>
+    <div class="hint">八週課程結業之後，可以在班級卡片上選擇要不要開放校友圈。</div>
+    ${classExtraFields()}
     <button class="btn block" type="submit">建立班級，下一步加入學員</button>
   </form>`;
 }
@@ -2711,6 +2761,10 @@ $app.addEventListener('input', e => {
 });
 $app.addEventListener('change', e => {
   if (e.target.dataset.actChange === 'tc') { store.set('tc', e.target.value); render(); return; }
+  if (e.target.name === 'kind' || (e.target.name === 'starts' && e.target.form && e.target.form.kind)) {
+    const f = e.target.form; f.querySelectorAll('.kindchip').forEach(l => l.classList.toggle('on', l.querySelector('input').checked));
+    if (f.kind.value === 'workshop' && f.starts.value && f.ends) { const d = new Date(f.starts.value + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 30); f.ends.value = d.toISOString().slice(0, 10); }
+    return; }
   if (e.target.name === 'vis' && e.target.type === 'radio') e.target.closest('.seg').querySelectorAll('label').forEach(l => l.classList.toggle('on', l.contains(e.target))); if (e.target.dataset.bindD === 'type' && D) { D.type = e.target.value; store.set('pending', D); render(); } });
 
 $app.addEventListener('click', async e => {
@@ -2893,11 +2947,13 @@ $app.addEventListener('submit', async e => {
     } else if (kind === 'new-class') {
       const { data, error } = await sb.rpc('create_class', { p_name: String(fd.get('name')).trim(), p_schedule: String(fd.get('schedule')).trim(), p_starts: fd.get('starts'), p_ends: fd.get('ends'), p_code: String(fd.get('code') || '').trim() });
       if (error) throw error;
+      { const u = await sb.from('classes').update(extraVals(fd)).eq('id', data.id); if (u.error) throw u.error; }
       const tch = fd.get('teacher'); if (tch && tch !== data.teacher_id) { const r2 = await sb.rpc('set_class_teacher', { p_class: data.id, p_teacher: tch }); if (r2.error) throw r2.error; }
       await loadMe(); store.set('tc', data.id); toast('班級建好了，接著加入學員的 email'); go('#/teacher?tab=roster&c=' + data.id);
     } else if (kind === 'edit-class') {
       const { error } = await sb.rpc('update_class', { p_class: f.dataset.id, p_name: String(fd.get('name')), p_code: String(fd.get('code')), p_schedule: String(fd.get('schedule') || ''), p_starts: fd.get('starts'), p_ends: fd.get('ends') });
       if (error) throw error;
+      { const u = await sb.from('classes').update(extraVals(fd)).eq('id', f.dataset.id); if (u.error) throw u.error; }
       const tch = fd.get('teacher'); if (tch) { const r2 = await sb.rpc('set_class_teacher', { p_class: f.dataset.id, p_teacher: tch }); if (r2.error) throw r2.error; }
       await loadMe(); toast('改好了'); go('#/teacher?tab=classes');
     } else if (kind === 'ws') {
