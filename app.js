@@ -347,6 +347,27 @@ function navBar(a) {
 const STATES = [[1, '很緊繃'], [2, '有點緊'], [3, '還好'], [4, '放鬆'], [5, '很平靜']];
 const stateName = v => (STATES.find(x => x[0] === v) || [])[1] || '';
 const stateRow = (act, cur) => `<div class="stateRow">${STATES.map(([v, l]) => `<button type="button" class="stateBtn s${v} ${cur === v ? 'on' : ''}" aria-pressed="${cur === v}" data-act="${act}" data-v="${v}"><i></i><span>${l}</span></button>`).join('')}</div>`;
+// 老師介紹（之後有第二位老師，再改成每班各自的老師）
+const TEACHER = { name: '吳佳霖 博士', role: 'Mindfulness Facilitator', photo: 'img/teacher-wu.jpg', link: 'https://mindfulness-space.com/',
+  cert: '正念減壓 MBSR 創始人 Jon Kabat-Zinn 博士親筆授權 Taiwan Mindfulness Center 認證師資',
+  lines: ['多年在各級學校、醫學中心、企業與社區帶領正念講座、工作坊與 MBSR 課程，被學員親切譽為「最接地氣的正念導師」。',
+    '秉持當下、同在、誠心與善意，以溫暖真摯的風格陪伴每一位學員。',
+    '也深耕頌缽音波療癒多年，以聲音為引，帶領學員在共振中放鬆、找回內在的和諧。'] };
+function teacherStrip() {
+  return `<button class="tstrip" data-act="teacher-bio"><img src="${TEACHER.photo}" alt=""><span><small>你的老師</small><b>${esc(TEACHER.name)}</b></span><em>認識老師 ›</em></button>`;
+}
+function teacherBioSheet() {
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
+  o.innerHTML = `<div class="sheet tbio" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+    <img class="tphoto" src="${TEACHER.photo}" alt="${esc(TEACHER.name)}">
+    <h3 id="sheet-h">${esc(TEACHER.name)}</h3><div class="hint" style="font-size:15px;margin:0">${esc(TEACHER.role)}</div>
+    <div class="tcert">${esc(TEACHER.cert)}</div>
+    ${TEACHER.lines.map(l => `<p>${esc(l)}</p>`).join('')}
+    <a class="btn soft block" href="${TEACHER.link}" target="_blank" rel="noopener">看完整介紹 ›</a>
+    <button class="btn block" data-sheet="close">關閉</button></div>`;
+  document.body.appendChild(o);
+  o.addEventListener('click', ev => { if (ev.target === o || ev.target.closest('[data-sheet=close]')) o.remove(); });
+}
 const SOCIAL = [
   ['web', '官方網站', 'https://mindfulness-space.com/', '課程報名'],
   ['line', 'LINE', 'https://line.me/ti/p/HLZmRWNxm4', '直接問我們'],
@@ -1248,6 +1269,7 @@ routes.me = async () => {
     <a class="helplink" href="#/remind"><b>練習提醒與正念鐘</b><span>每天提醒練習、一天中隨機響幾次的正念鐘</span></a>
     ${isSolo() ? `<div class="card coursecta"><b style="font-size:18px">想跟老師和同學一起練習？</b>
       <div style="font-size:16px;line-height:1.6;color:var(--ink2)">正念空間的八週正念課程，每週和老師、同學一起練習。報名後，你的念獸和紀錄都會留著。</div>
+      ${teacherStrip().replace('你的老師', '帶領老師')}
       <a class="btn block" href="https://mindfulness-space.com/" target="_blank" rel="noopener">看課程介紹 ›</a></div>` : ''}
     <h2>關注正念空間</h2>
     <div class="sociallinks">${SOCIAL.map(([k, l, u, sub]) => `<a class="soc ${k}" href="${u}" target="_blank" rel="noopener"><span class="socic" aria-hidden="true">${SOC_ICON[k]}</span><span><b>${l}</b><small>${sub}</small></span></a>`).join('')}</div>
@@ -2290,7 +2312,7 @@ routes.chat = async () => {
   setTimeout(() => { window.scrollTo(0, document.body.scrollHeight); listenMessages(`student_id=eq.${me}`, m => appendMsg(m, tname)); }, 0);
   return `
   <div class="band"><h1>和${esc(tname)}說話</h1><div class="sub" style="font-size:14px">只有你和老師看得到這裡的對話</div></div>
-  <div class="sec chatsec">
+  <div class="sec chatsec">${teacherStrip()}
     ${hint('chat', '練習時的疑問、卡住的地方、想分享的心得，都可以寫給老師。按「＋」可以附上一筆練習或學習單。')}
     <a class="helpmini" href="#/help">老師不一定會馬上看到訊息。很難受的時候，看這裡 ›</a>
     <div class="chat" id="chat">${ms.data.length ? ms.data.map(m => msgHTML(m, me, att, tname)).join('') : '<div class="empty">還沒有對話。寫一句話給老師吧。</div>'}</div>
@@ -2639,6 +2661,7 @@ $app.addEventListener('click', async e => {
     case 'logout': await sb.auth.signOut(); break;
     case 'tc-go': store.set('tc', b.dataset.id); go('#/tstudent?id=' + b.dataset.sid); render(); break;
     case 'roster-del': { const { error } = await sb.rpc('roster_remove', { p_class: b.dataset.cid, p_email: b.dataset.em }); if (error) toast(niceErr(error)); else render(); break; }
+    case 'teacher-bio': teacherBioSheet(); break;
     case 'alum-all': alumAllSheet(); break;
     case 'alum-seat': alumSeatSheet(Number(b.dataset.i)); break;
     case 'pick-class': { try { localStorage.setItem('ms_class', b.dataset.id); } catch {} await loadMe(); render(); break; }
