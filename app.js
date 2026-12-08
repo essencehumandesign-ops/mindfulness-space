@@ -341,14 +341,14 @@ async function render() {
   } catch (e) { return show(`<div class="soon">載入失敗：${esc(niceErr(e))}<br><button class="btn" data-act="reload">再試一次</button></div>`); }
   const isTeacher = actsTeacher();
   let r = name;
-  if (isAdmin() && viewMode() === 'student' && ['teacher', 'tstudent'].includes(r)) r = 'today';
+  if (isAdmin() && viewMode() === 'student' && ['teacher', 'tstudent', 'tguide'].includes(r)) r = 'today';
   if (chatChannel && !['chat', 'tstudent', 'teacher'].includes(r)) { sb.removeChannel(chatChannel); chatChannel = null; }
-  if (!['teacher', 'teacher-key', 'join', 'tstudent'].includes(r) && !(r === 'group' && isTeacher) && !S.member && !isSolo()) r = isTeacher ? 'teacher' : 'join';
+  if (!['teacher', 'teacher-key', 'join', 'tstudent', 'tguide'].includes(r) && !(r === 'group' && isTeacher) && !S.member && !isSolo()) r = isTeacher ? 'teacher' : 'join';
   if (isSolo() && ['course', 'ws', 'wsview', 'group', 'chat', 'forest'].includes(r)) r = 'today';
   if (r === '' ) r = 'today';
   if (S.member && !S.profile.display_name && !isTeacher && !['me'].includes(r)) r = 'hello';
   const fn = routes[r] || routes.today;
-  try { const out = await fn(); if (out != null) show(out, !['join', 'hello', 'teacher', 'teacher-key', 'tstudent', 'done', 'result'].includes(r), r); }
+  try { const out = await fn(); if (out != null) show(out, !['join', 'hello', 'teacher', 'teacher-key', 'tstudent', 'tguide', 'done', 'result'].includes(r), r); }
   catch (e) { show(`<div class="soon">出了點問題：${esc(niceErr(e))}<br><button class="btn" data-act="reload">再試一次</button></div>`); }
 }
 function show(html, nav = false, active = '') {
@@ -2196,7 +2196,7 @@ async function alumniView(seg) {
     <div class="sub" style="font-size:14px">八週結束了，練習還在繼續。這裡只有結業的學員看得到。</div></div>
   <div class="sec">
     ${seg}
-    ${hint('alumni', '練習完選「分享給大家」，再勾「也分享到校友圈」，所有屆的校友就看得到。沒有勾的，只有你們班的同學看得到。上面可以切換「全部校友」或「只看我們班」。')}
+    ${hint('alumni', '老樹下坐著這週有練習的校友，點念獸可以看是誰、送一句祝福。練習完選「分享給大家」，再勾「也分享到校友圈」，所有屆的校友就看得到；沒有勾的，只有你們班的同學看得到。上面可以切換「全部校友」或「只看我們班」。')}
     ${cards || '<div class="empty">校友圈還很安靜。分享一則練習，當第一個吧！</div>'}
     <div style="height:16px"></div>
   </div>`;
@@ -2392,7 +2392,7 @@ function teacherHeader(tab, extra = '') {
   const tabs = [['overview', '全班狀況'], ['students', '學生'], ['inbox', '訊息'], ['audio', '音檔'], ['classes', '班級']];
   return `<div class="band">
     <div class="toprow"><img class="logo" src="img/logo.png" alt="正念空間">${S.member ? '<a class="pill" href="#/today" style="padding:0 14px">我的練習 ›</a>' : '<button class="pill" data-act="logout" style="padding:0 14px">登出</button>'}</div>
-    <h1>老師後台</h1>
+    <div class="between" style="align-items:center"><h1>老師後台</h1><a class="pill" href="#/tguide" style="padding:0 14px">使用說明</a></div>
     ${S.teaching.length > 1 ? `<label class="tsellab" for="tsel">現在看的班級</label><select class="input tsel" id="tsel" data-act-change="tc" aria-label="選擇班級">${S.teaching.map(c => `<option value="${c.id}" ${c.id === cid ? 'selected' : ''}>${esc(c.name)}（${esc(c.code)}）</option>`).join('')}</select>` : cls ? `<div class="sub">${esc(cls.name)} · 班級代碼 <b style="letter-spacing:.12em">${esc(cls.code)}</b></div>` : ''}
     <div class="ttabs">${tabs.map(([k, l]) => `<a href="#/teacher?tab=${k}" class="${tab === k ? 'on' : ''}" ${tab === k ? 'aria-current="page"' : ''}>${l}${extra && k === 'inbox' ? extra : ''}</a>`).join('')}</div>
   </div>`;
@@ -2416,7 +2416,7 @@ async function teacherOverview(cid) {
       <div class="ovnum"><b>${x.days_week}</b><small>天</small></div><div class="ovnum"><b>${x.min_week}</b><small>分鐘</small></div>
       <div class="ovtypes">${types.length ? types.map(([k, n]) => `<span>${tname(k)}${n > 1 ? ' ×' + n : ''}</span>`).join('') : '<span class="none">這週還沒練</span>'}</div></div>`; };
   return `<div class="sec">
-    <div class="hint" style="font-size:15px">這週從 ${esc(data.week_start)} 開始。不包含學生選「只有自己」的紀錄。</div>
+    <div class="hint" style="font-size:15px">這週從 ${esc(data.week_start)} 開始。學生選「只有自己」的練習也算進分鐘數，但看不到內容。</div>
     ${reportN ? `<div class="ovalert"><b>心情分享有 ${reportN} 則被回報</b><small>同學回報了讓人擔心或不舒服的內容，請去看一下。</small><div><a href="#/group?v=mood">去心情分享看看 ›</a></div></div>` : ''}
     ${quiet.length ? `<div class="ovalert"><b>3 天以上沒有練習（${quiet.length} 位）</b><div>${quiet.map(x => `<a href="#/tstudent?id=${x.user_id}&tab=chat">${esc(x.nickname)}${x.last_on ? '（' + gap(x.last_on) + ' 天）' : '（還沒開始）'}</a>`).join('')}</div><small>點名字可以直接傳訊息關心。</small></div>` : '<div class="ok">這週大家都有在練習 ♡</div>'}
     ${oneType.length ? `<div class="ovalert soft"><b>兩週都只做同一種練習（${oneType.length} 位）</b><div>${oneType.map(x => `<a href="#/tstudent?id=${x.user_id}&tab=chat">${esc(x.nickname)}（${tname(Object.keys(x.types_14)[0])}）</a>`).join('')}</div><small>可以邀請他們試試別的練習，念獸也會多一個家族。</small></div>` : ''}
@@ -2428,6 +2428,7 @@ async function teacherOverview(cid) {
 }
 routes.teacher = async () => {
   if (S.profile.role !== 'teacher') return go('#/teacher-key');
+  if (!store.get('tguide.' + S.session.user.id, null)) { store.set('tguide.' + S.session.user.id, 1); return go('#/tguide'); }
   const cid = tcid();
   const tab = qs().get('tab') || (cid ? 'overview' : 'classes');
   const unread = cid ? await classUnread(cid) : {};
@@ -2495,6 +2496,44 @@ async function rosterHtml(cid) {
     <div class="card rosterlist">${L.map(x => `<div class="between rrow"><span><span class="rmail">${esc(x.email)}</span>${x.joined ? `<br><small>${esc(x.nickname || '')}</small>` : ''}</span>
       <span class="row" style="gap:6px;flex:none"><span class="badge ${x.joined ? '' : 'done'}">${x.joined ? '已加入' : '還沒登入'}</span>${x.joined ? '' : `<button class="link" data-act="roster-del" data-cid="${cid}" data-em="${esc(x.email)}" aria-label="從名單移除 ${esc(x.email)}">移除</button>`}</span></div>`).join('')}</div>` : ''}`;
 }
+// ---------- 老師使用說明 ----------
+routes.tguide = () => {
+  if (S.profile.role !== 'teacher') return go('#/today');
+  const sec = (h, items) => `<h2>${h}</h2><div class="card tg">${items.map(x => `<p>${x}</p>`).join('')}</div>`;
+  return `<div class="band"><div class="toprow"><a class="pill" href="#/teacher" style="padding:0 14px">‹ 老師後台</a></div><h1>老師使用說明</h1><div class="sub">花 3 分鐘看一次，之後隨時可以從後台右上角的「使用說明」打開。</div></div>
+  <div class="sec tguide">
+    ${sec('開一個新班', [
+      '<b>1. 建立班級</b>：後台上面的「班級」→ 最下面「建立新班級」。填班級名稱（學員看得到，建議寫課程和期別）、你自己取的班級代碼、上課時間、開課和結業日期。',
+      '<b>2. 加入學員 email</b>：建好會直接到這一班的「學員名單」。把報名學員的 email 貼上（一行一個或用逗號隔開都可以）。學員用這個 email 登入，就會<b>自動加入這班</b>。',
+      '<b>3. 臨時報名的人</b>：把班級代碼給他，他登入後輸入代碼也能加入。',
+      '<b>結業日很重要</b>：學員的練習分鐘數算進哪一班、什麼時候變成校友，都是看開課和結業日期。'])}
+    ${sec('每週要看的地方', [
+      '<b>全班狀況</b>：這週全班練了多少、大家注意到哪些正念態度。',
+      '<b>學生</b>：每位學生這週練了幾分鐘、幾天、最近一次是哪天。<b>超過 4 天沒練習的會標成橘色</b>，可以傳個訊息關心一下。點學生可以看他的練習、學習單和對話。',
+      '學生選「只有自己」的練習，<b>分鐘數會算進來，但你看不到內容</b>。',
+      '同一位學生如果也在你的其他班，名字下面會寫「也在：○○班」。'])}
+    ${sec('和學生說話', [
+      '<b>訊息</b>：學生寫給你的都在這裡，有未讀的會排在最上面，下方選單也會有紅點。',
+      '學生可以附上一筆練習或學習單給你看，你回覆時也一樣。只有你和那位學生看得到。'])}
+    ${sec('同學之間的分享', [
+      '在「大家」可以看到同學分享的練習和心情。你可以留言、給貼圖鼓勵。',
+      '<b>心情分享有人回報時</b>（例如有同學擔心某個人），你會看到提醒。可以去看內容、留言關心，必要時刪除。選匿名的人是誰，你也看不到。',
+      '如果有學生看起來狀況很不好，App 裡有「需要支持的時候」頁面，有心理支持專線，可以提醒他去看。'])}
+    ${sec('音檔', [
+      '<b>音檔</b>：上傳你錄的引導音檔（mp3 或 m4a），選好是第幾週，學生就能在「課程」那一週直接播放。'])}
+    ${sec('結業之後', [
+      '在「班級」的卡片上，可以決定這班結業後要不要<b>開放校友圈</b>。',
+      '開放之後，學員結業那天會看到歡迎畫面，可以進校友圈：老樹下會坐著這週有練習的校友，也可以把長大的念獸放回老樹下的森林。',
+      '還在上課的學員<b>不會知道有校友圈</b>，所以上課時不用跟他們提。'])}
+    ${sec('你自己也想練習', [
+      '在「班級」卡片上按「我也想用這個帳號加入練習」，就可以跟學生一樣練習、養念獸。後台右上角的「我的練習」可以切過去。',
+      '你自己的練習紀錄不會出現在學生名單裡。'])}
+    ${sec('有問題', [
+      '找正念空間：<a href="${SOCIAL.find(x => x[0] === \'line\')[2]}" target="_blank" rel="noopener">LINE</a> 或 <a href="mailto:mindfulnessspace.tw@gmail.com">mindfulnessspace.tw@gmail.com</a>。'])}
+    <a class="btn block" href="#/teacher">開始使用後台</a>
+    <div style="height:20px"></div>
+  </div>`;
+};
 async function teacherClasses() {
   const d = new Date(); const iso = x => x.toISOString().slice(0, 10); const end = new Date(d.getTime() + 55 * 864e5);
   const edit = qs().get('edit');

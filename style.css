@@ -835,3 +835,4 @@ a.treemorebtn{display:flex;align-items:center;justify-content:center;text-decora
 .viewopt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#fff;cursor:pointer;color:var(--ink)}
 .viewopt b{font-size:18px}.viewopt span{font-size:14px;color:var(--ink2)}.viewopt.on{border:2px solid var(--teal-d);background:#eef4f2}
 body:has(#sheet) .viewpill,body:has(#tour) .viewpill{display:none}
+.tg{display:flex;flex-direction:column;gap:10px}.tg p{margin:0;font-size:16px;line-height:1.7}.tguide h2{margin-top:18px}
