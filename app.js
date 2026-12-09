@@ -655,9 +655,9 @@ function updateTimerUI() {
       : `<button class="btn ghost" data-act="pause">${T.run === 'paused' ? '繼續' : '暫停'}</button><button class="btn white" data-act="finish">結束</button><button class="link" data-act="cancel" style="color:#e6eeec;font-size:13px">取消</button>`;
   }
 }
-function currentWeek() {
-  if (!S.klass || !S.klass.starts_on) return null;
-  const days = Math.floor((new Date(todayTW()) - new Date(S.klass.starts_on)) / 864e5);
+function currentWeek(k = S.klass) {
+  if (!k || !k.starts_on) return null;
+  const days = Math.floor((new Date(todayTW()) - new Date(k.starts_on)) / 864e5);
   const w = Math.floor(days / 7) + 1;
   return w >= 1 && w <= 8 ? S.weeks.find(x => x.week === w) : null;
 }
@@ -2094,20 +2094,31 @@ routes.audio = async () => {
     <div class="hint" style="font-size:14px;text-align:center">iPhone 小提醒：YouTube 在鎖螢幕時可能會停止播放，練習時可以讓螢幕亮著。</div>
     <div style="height:8px"></div></div>`;
 };
+// 上過不只一班的人：課程頁最上面列出所有上過的課，點哪班看哪班
+function myCoursesHtml(sel) {
+  const all = S.myClasses || []; if (all.length < 2) return '';
+  const t = todayTW();
+  const st = c => c.ends_on && c.ends_on < t ? ['🌱', '已完成', 'done'] : c.starts_on && c.starts_on > t ? ['🗓', '即將開始', 'soon'] : ['🟢', '上課中', 'now'];
+  return `<div class="card mycourses"><b class="mych">我的課程</b>${all.map(x => { const c = x.classes, [ic, lab, cls] = st(c);
+    return `<a class="mycrow ${x.class_id === sel ? 'on' : ''}" href="#/course?c=${x.class_id}" ${x.class_id === sel ? 'aria-current="page"' : ''}><span aria-hidden="true">${ic}</span><span class="mycname">${esc(c.name)}</span><small class="myc-${cls}">${lab}</small></a>`; }).join('')}</div>`;
+}
 routes.course = async () => {
   if (isSolo() || !S.klass || qs().get('v') === 'signup') return signupView();
-  if (S.klass && S.klass.kind === 'workshop') return workshopPage(S.klass).replace('</div></div>\n  <div class="sec">', '</div>' + courseTabs(0) + '</div>\n  <div class="sec">');
-  const cur = currentWeek(); const ended = !!(S.klass.ends_on && S.klass.ends_on < todayTW()); const curN = cur ? cur.week : (ended ? 8 : 1);
+  const pickC = qs().get('c'); const memC = (S.myClasses || []).find(x => x.class_id === pickC);
+  const K = memC ? memC.classes : S.klass; const cid = memC ? memC.class_id : S.member.class_id;
+  const list = myCoursesHtml(cid);
+  if (K.kind === 'workshop') return workshopPage(K).replace('</div></div>\n  <div class="sec">', '</div>' + courseTabs(0) + '</div>\n  <div class="sec">' + list);
+  const cur = currentWeek(K); const ended = !!(K.ends_on && K.ends_on < todayTW()); const curN = cur ? cur.week : (ended ? 8 : 1);
   const n = Number(qs().get('w')) || curN;
   const w = S.weeks.find(x => x.week === n) || S.weeks[0];
   const { data: audio } = await sb.from('audio_tracks').select('*').eq('week', w.week).order('sort');
-  const tabs = S.weeks.map(x => `<a class="chip ${x.week === w.week ? 'on' : ''}" href="#/course?w=${x.week}" ${x.week === w.week ? 'aria-current="page"' : ''} style="min-width:44px;display:flex;align-items:center;justify-content:center;text-decoration:none">${x.week}</a>`).join('');
+  const tabs = S.weeks.map(x => `<a class="chip ${x.week === w.week ? 'on' : ''}" href="#/course?w=${x.week}${memC ? '&c=' + cid : ''}" ${x.week === w.week ? 'aria-current="page"' : ''} style="min-width:44px;display:flex;align-items:center;justify-content:center;text-decoration:none">${x.week}</a>`).join('');
   return `
-  <div class="band"><h1>八週課程</h1>${courseTabs(0)}<div class="chips" style="margin:10px -22px 0">${tabs}</div></div>
+  <div class="band"><h1>${list ? esc(K.name) : '八週課程'}</h1>${courseTabs(0)}<div class="chips" style="margin:10px -22px 0">${tabs}</div></div>
   <div class="sec">
-    ${audioEntry()}
+    ${list}${audioEntry()}
     ${ended ? `<div class="card" style="background:var(--teal-l,#e6f0ee);border:0;font-size:15px;line-height:1.7">你已經完成八週課程 🌱 想複習哪一週，點上面的數字就好。</div>` : hint('course', '每週上完課，回來這裡看本週重點和回家練習。目前是第 <b>' + curN + '</b> 週，也可以點上面的數字看其他週。')}
-    ${S.klass && (S.klass.location || S.klass.schedule || S.klass.notes) ? classInfoCard(S.klass, false) : ''}
+    ${K.location || K.schedule || K.notes ? classInfoCard(K, false) : ''}
     <div class="row" style="align-items:flex-start"><div class="orb" style="width:52px;height:52px;box-shadow:none;font-size:22px;font-weight:700">${w.week}</div><div><h2 style="font-size:20px">${esc(w.theme)}</h2><div class="hint">${esc(w.subtitle || '')}</div></div></div>
     <div class="card"><b style="font-size:15px">本週重點</b><div style="font-size:15px;line-height:1.7;margin-top:6px">${esc(w.focus || '')}</div></div>
     <div class="card"><b style="font-size:15px">回家練習</b>

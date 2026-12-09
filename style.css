@@ -864,3 +864,12 @@ body:has(#sheet) .viewpill,body:has(#tour) .viewpill{display:none}
 .audbody .btn{min-height:44px;font-size:16px}
 .audfb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:linear-gradient(135deg,var(--teal) 0%,var(--teal-dd) 100%);color:#fff;text-align:center}
 .audfb span{font-size:22px}.audfb b{font-size:13px;font-weight:700;color:#fff}
+/* 我的課程（上過不只一班） */
+.mycourses{padding:12px 14px}
+.mych{display:block;font-size:16px;margin-bottom:4px}
+.mycrow{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 8px;margin:0 -8px;border-radius:12px;text-decoration:none;color:inherit}
+.mycrow.on{background:var(--teal-l,#e6f0ee)}
+.mycrow .mycname{flex:1;font-size:15px;line-height:1.35}
+.mycrow.on .mycname{font-weight:700}
+.mycrow small{font-size:13px;white-space:nowrap;color:var(--muted)}
+.mycrow small.myc-now{color:var(--teal-d);font-weight:700}
