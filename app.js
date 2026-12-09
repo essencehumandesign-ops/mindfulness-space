@@ -357,8 +357,8 @@ function startTick() {
       if (T.buzz && navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]);
       setTimeout(timeUpSheet, 300);
     }
-    const clock = document.getElementById('clock');
-    if (clock && location.hash.startsWith('#/today')) updateTimerUI(); else if (!location.hash.startsWith('#/today')) {/* keep counting */}
+    // 只要畫面上有碼錶就更新（網址是 #/、空白或 #/today 都算）
+    if (document.getElementById('clock')) updateTimerUI();
   }, 500);
 }
 const fmt = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
