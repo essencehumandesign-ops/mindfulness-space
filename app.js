@@ -2111,7 +2111,7 @@ routes.course = async () => {
   const K = memC ? memC.classes : S.klass; const cid = memC ? memC.class_id : S.member.class_id;
   const list = myCoursesHtml(cid);
   if (K.kind === 'workshop') return workshopPage(K).replace('</div></div>\n  <div class="sec">', '</div>' + courseTabs(0) + '</div>\n  <div class="sec">' + list);
-  const cur = currentWeek(K); const ended = !!(K.ends_on && K.ends_on < todayTW()); const curN = cur ? cur.week : (ended ? 8 : 1);
+  const cur = currentWeek(K); const ended = !!(K.ends_on && K.ends_on < todayTW()); const started = !!(K.starts_on && K.starts_on <= todayTW()); const curN = cur ? cur.week : (ended || started ? 8 : 1);
   const n = Number(qs().get('w')) || curN;
   const w = S.weeks.find(x => x.week === n) || S.weeks[0];
   const audio = ((await sb.from('audio_tracks').select('*').eq('week', w.week).order('sort')).data || []).filter(a => a.week === w.week);
