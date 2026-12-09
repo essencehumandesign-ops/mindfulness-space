@@ -2097,7 +2097,7 @@ routes.audio = async () => {
 routes.course = async () => {
   if (isSolo() || !S.klass || qs().get('v') === 'signup') return signupView();
   if (S.klass && S.klass.kind === 'workshop') return workshopPage(S.klass).replace('</div></div>\n  <div class="sec">', '</div>' + courseTabs(0) + '</div>\n  <div class="sec">');
-  const cur = currentWeek(); const curN = cur ? cur.week : 1;
+  const cur = currentWeek(); const ended = !!(S.klass.ends_on && S.klass.ends_on < todayTW()); const curN = cur ? cur.week : (ended ? 8 : 1);
   const n = Number(qs().get('w')) || curN;
   const w = S.weeks.find(x => x.week === n) || S.weeks[0];
   const { data: audio } = await sb.from('audio_tracks').select('*').eq('week', w.week).order('sort');
@@ -2106,7 +2106,7 @@ routes.course = async () => {
   <div class="band"><h1>八週課程</h1>${courseTabs(0)}<div class="chips" style="margin:10px -22px 0">${tabs}</div></div>
   <div class="sec">
     ${audioEntry()}
-    ${hint('course', '每週上完課，回來這裡看本週重點和回家練習。目前是第 <b>' + curN + '</b> 週，也可以點上面的數字看其他週。')}
+    ${ended ? `<div class="card" style="background:var(--teal-l,#e6f0ee);border:0;font-size:15px;line-height:1.7">你已經完成八週課程 🌱 想複習哪一週，點上面的數字就好。</div>` : hint('course', '每週上完課，回來這裡看本週重點和回家練習。目前是第 <b>' + curN + '</b> 週，也可以點上面的數字看其他週。')}
     ${S.klass && (S.klass.location || S.klass.schedule || S.klass.notes) ? classInfoCard(S.klass, false) : ''}
     <div class="row" style="align-items:flex-start"><div class="orb" style="width:52px;height:52px;box-shadow:none;font-size:22px;font-weight:700">${w.week}</div><div><h2 style="font-size:20px">${esc(w.theme)}</h2><div class="hint">${esc(w.subtitle || '')}</div></div></div>
     <div class="card"><b style="font-size:15px">本週重點</b><div style="font-size:15px;line-height:1.7;margin-top:6px">${esc(w.focus || '')}</div></div>
