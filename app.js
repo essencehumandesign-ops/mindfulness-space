@@ -1994,8 +1994,11 @@ const WS = {
   communication: { title: '困難溝通紀錄', q: ['和誰？發生了什麼事？', '你真正想要的是什麼？', '對方想要的可能是什麼？', '實際發生了什麼？', '當時和現在，你的感受是什麼？'] },
   nourishing: { title: '滋養與消耗', q: ['一天裡，哪些事滋養你？', '哪些事消耗你？', '這週想調整的一件事'] },
   plan: { title: '課後練習計畫', q: ['我的正式練習（做什麼、多久、什麼時候）', '我的非正式練習', '練不下去的時候，我會…'] },
+  eightweek: { title: '八週心得', q: ['這八週，是否合乎你的期待？', '這八週對你有沒有幫助？哪些地方？', '你想給我們什麼建議？'], consent: true },
   reflection: { title: '本週反思', q: [] }
 };
+const wsShareLine = a => { const sh = a && a.share; if (!sh) return '';
+  return sh.ok ? `可以放到網站／FB／IG・署名：${sh.name === 'alias' ? '化名「' + esc(sh.alias || '') + '」' : '本名'}` : '不同意放到網站／FB／IG'; };
 const twDate = iso => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
 function dayLabel(d) {
   const t = todayTW(); const y = new Date(new Date(t).getTime() - 864e5).toISOString().slice(0, 10);
@@ -2111,7 +2114,10 @@ routes.course = async () => {
   const cur = currentWeek(K); const ended = !!(K.ends_on && K.ends_on < todayTW()); const curN = cur ? cur.week : (ended ? 8 : 1);
   const n = Number(qs().get('w')) || curN;
   const w = S.weeks.find(x => x.week === n) || S.weeks[0];
-  const { data: audio } = await sb.from('audio_tracks').select('*').eq('week', w.week).order('sort');
+  const audio = ((await sb.from('audio_tracks').select('*').eq('week', w.week).order('sort')).data || []).filter(a => a.week === w.week);
+  const { data: lib } = await sb.from('audio_tracks').select('*').not('practice_type', 'is', null).order('sort');
+  const trk = t => (lib || []).find(a => a.title === t && a.url);
+  const playBtns = ts => { const xs = (Array.isArray(ts) ? ts : []).map(trk).filter(Boolean); return xs.length ? `<div class="hwplay">${xs.map(a => `<button class="chip sm" data-act="aud-go" data-url="${esc(a.url)}" data-type="${esc(a.practice_type)}" data-min="${a.minutes || ''}">▶ ${esc(a.title)}${a.minutes ? ' ' + a.minutes + ' 分' : ''}</button>`).join('')}</div>` : ''; };
   const tabs = S.weeks.map(x => `<a class="chip ${x.week === w.week ? 'on' : ''}" href="#/course?w=${x.week}${memC ? '&c=' + cid : ''}" ${x.week === w.week ? 'aria-current="page"' : ''} style="min-width:44px;display:flex;align-items:center;justify-content:center;text-decoration:none">${x.week}</a>`).join('');
   return `
   <div class="band"><h1>${list ? esc(K.name) : '八週課程'}</h1>${courseTabs(0)}<div class="chips" style="margin:10px -22px 0">${tabs}</div></div>
@@ -2122,12 +2128,12 @@ routes.course = async () => {
     <div class="row" style="align-items:flex-start"><div class="orb" style="width:52px;height:52px;box-shadow:none;font-size:22px;font-weight:700">${w.week}</div><div><h2 style="font-size:20px">${esc(w.theme)}</h2><div class="hint">${esc(w.subtitle || '')}</div></div></div>
     <div class="card"><b style="font-size:15px">本週重點</b><div style="font-size:15px;line-height:1.7;margin-top:6px">${esc(w.focus || '')}</div></div>
     <div class="card"><b style="font-size:15px">回家練習</b>
-      ${(w.home_practices || []).map(([name, freq, len]) => `<div class="between" style="padding:10px 0;border-bottom:1px solid var(--line);gap:12px"><span style="font-size:15px">${esc(name)}</span><span class="hint" style="white-space:nowrap;text-align:right">${esc(freq)}<br>${esc(len)}</span></div>`).join('')}
-      ${(audio || []).length ? (audio.map(a => `<div style="margin-top:10px"><div style="font-size:14px;font-weight:700">${esc(a.title)}${a.minutes ? ' · ' + a.minutes + ' 分鐘' : ''}</div><audio controls preload="none" src="${esc(a.url)}" style="width:100%;margin-top:4px"></audio></div>`).join('')) : '<div class="hint" style="margin-top:8px">引導音檔由老師錄製，上架後會出現在這裡。</div>'}
+      ${(w.home_practices || []).map(([name, freq, len, ts]) => `<div class="hwrow"><div class="between" style="gap:12px"><span style="font-size:15px">${esc(name)}</span><span class="hint" style="white-space:nowrap;text-align:right">${esc(freq)}${len ? '<br>' + esc(len) : ''}</span></div>${playBtns(ts)}</div>`).join('')}
+      ${(audio || []).length ? (audio.map(a => `<div style="margin-top:10px"><div style="font-size:14px;font-weight:700">${esc(a.title)}${a.minutes ? ' · ' + a.minutes + ' 分鐘' : ''}</div><audio controls preload="none" src="${esc(a.url)}" style="width:100%;margin-top:4px"></audio></div>`).join('')) : ''}
       <a class="btn soft block" href="#/today" style="margin-top:10px">去練習</a>
     </div>
-    <div class="card"><b style="font-size:15px">生活中的練習</b><div style="font-size:15px;line-height:1.7;margin-top:6px">${esc(w.informal || '')}</div>
-      ${w.worksheet_kind ? `<a class="btn block" href="#/ws?kind=${w.worksheet_kind}&w=${w.week}" style="margin-top:10px">寫${WS[w.worksheet_kind].title}</a>` : ''}</div>
+    ${w.informal || w.worksheet_kind ? `<div class="card"><b style="font-size:15px">生活中的練習</b><div style="font-size:15px;line-height:1.7;margin-top:6px">${esc(w.informal || '')}</div>
+      ${w.worksheet_kind && WS[w.worksheet_kind] ? `<a class="btn block" href="#/ws?kind=${w.worksheet_kind}&w=${w.week}" style="margin-top:10px">寫${WS[w.worksheet_kind].title}</a>` : ''}</div>` : ''}
     ${(w.reflections || []).length ? `<div class="card"><b style="font-size:15px">本週反思</b>${w.reflections.map(q => `<div style="font-size:15px;line-height:1.7;margin-top:6px">· ${esc(q)}</div>`).join('')}<a class="btn soft block" href="#/ws?kind=reflection&w=${w.week}" style="margin-top:10px">寫下我的反思</a></div>` : ''}
     <div style="height:8px"></div>
   </div>`;
@@ -2142,9 +2148,14 @@ routes.ws = () => {
   <div class="band"><div class="toprow"><button class="pill" data-act="back" style="padding:0 14px">‹ 返回</button></div><h1>${def.title}</h1>${wk ? `<div class="sub">第 ${wk} 週</div>` : ''}</div>
   <form class="form" data-form="ws" data-kind="${kind}" data-week="${wk || ''}">
     <div class="hint">不用寫得完整，想到什麼寫什麼。</div>
-    ${qList.map((q, i) => `<label class="lab" for="q${i}">${esc(q)}</label><textarea class="input" id="q${i}" name="a${i}" data-q="${esc(q)}" maxlength="1000"></textarea>`).join('')}
-    <div style="font-size:16px;font-weight:700;margin-top:4px">誰可以看到</div>
-    <div class="seg"><label class="chip on" style="display:flex;align-items:center;justify-content:center;gap:6px"><input type="radio" name="vis" value="teacher" checked style="accent-color:var(--teal-d)">只給老師看</label><label class="chip" style="display:flex;align-items:center;justify-content:center;gap:6px"><input type="radio" name="vis" value="class" style="accent-color:var(--teal-d)">分享給同學</label></div>
+    ${qList.map((q, i) => `<label class="lab" for="q${i}">${esc(q)}</label><textarea class="input" id="q${i}" name="a${i}" data-q="${esc(q)}" maxlength="${def.consent ? 3000 : 1000}"></textarea>`).join('')}
+    ${def.consent ? `<div style="font-size:16px;font-weight:700;margin-top:4px">正念空間可以把你的心得放在網站／FB／IG 上嗎？</div>
+    <div class="seg"><label class="chip on" style="display:flex;align-items:center;justify-content:center;gap:6px"><input type="radio" name="share" value="no" checked style="accent-color:var(--teal-d)">不同意</label><label class="chip" style="display:flex;align-items:center;justify-content:center;gap:6px"><input type="radio" name="share" value="yes" style="accent-color:var(--teal-d)">同意</label></div>
+    <div class="sharename" hidden><div style="font-size:15px;font-weight:700">文章上的署名</div>
+      <div class="seg"><label class="chip on" style="display:flex;align-items:center;justify-content:center;gap:6px"><input type="radio" name="sname" value="real" checked style="accent-color:var(--teal-d)">本名</label><label class="chip" style="display:flex;align-items:center;justify-content:center;gap:6px"><input type="radio" name="sname" value="alias" style="accent-color:var(--teal-d)">化名</label></div>
+      <input class="input" name="alias" maxlength="20" placeholder="想用的化名" hidden style="margin-top:8px"></div>
+    <input type="hidden" name="vis" value="teacher"><div class="hint" style="font-size:15px">八週心得只有老師看得到。</div>` : `<div style="font-size:16px;font-weight:700;margin-top:4px">誰可以看到</div>
+    <div class="seg"><label class="chip on" style="display:flex;align-items:center;justify-content:center;gap:6px"><input type="radio" name="vis" value="teacher" checked style="accent-color:var(--teal-d)">只給老師看</label><label class="chip" style="display:flex;align-items:center;justify-content:center;gap:6px"><input type="radio" name="vis" value="class" style="accent-color:var(--teal-d)">分享給同學</label></div>`}
     <button class="btn block" type="submit">儲存</button>
   </form>`;
 };
@@ -2241,6 +2252,7 @@ routes.wsview = async () => {
   <div class="band"><div class="toprow"><button class="pill" data-act="back" style="padding:0 14px">‹ 返回</button></div><h1>${esc((WS[x.kind] || { title: x.kind }).title)}</h1><div class="sub">${dayLabel(twDate(x.created_at))}${a.week ? ' · 第 ' + a.week + ' 週' : ''}</div></div>
   <div class="sec">
     ${(a.q || []).map((q, i) => `<div class="card"><div class="hint" style="font-weight:700">${esc(q)}</div><div style="font-size:15px;line-height:1.7;white-space:pre-wrap;margin-top:4px">${esc((a.a || [])[i] || '—')}</div></div>`).join('')}
+    ${wsShareLine(a) ? `<div class="card" style="font-size:15px">${wsShareLine(a)}</div>` : ''}
     <div class="hint">${({ class: '分享給同學', teacher: '只給老師看', private: '只有自己' }[x.visibility] || '')}</div>
     ${x.user_id === S.session.user.id ? `<button class="link" data-act="ws-del" data-id="${x.id}" style="color:#9b3b2e">刪除這份</button>` : ''}
   </div>`;
@@ -2479,7 +2491,7 @@ function attHTML(a) {
   if (!a) return '';
   if (a.kind === 's') { const x = a.x; return `<div class="att"><b>${esc(x.custom_name || typeName(x.practice_type))} · ${x.actual_min} 分鐘</b><span>${dayLabel(x.practiced_on)}</span>${x.note ? `<p>${esc(x.note)}</p>` : ''}</div>`; }
   const x = a.x, ans = x.answers || {};
-  return `<div class="att"><b>${esc((WS[x.kind] || { title: x.kind }).title)}${ans.week ? ' · 第 ' + ans.week + ' 週' : ''}</b>${(ans.q || []).map((q, i) => ans.a && ans.a[i] ? `<p><small>${esc(q)}</small><br>${esc(ans.a[i])}</p>` : '').join('')}</div>`;
+  return `<div class="att"><b>${esc((WS[x.kind] || { title: x.kind }).title)}${ans.week ? ' · 第 ' + ans.week + ' 週' : ''}</b>${(ans.q || []).map((q, i) => ans.a && ans.a[i] ? `<p><small>${esc(q)}</small><br>${esc(ans.a[i])}</p>` : '').join('')}${wsShareLine(ans) ? `<p><small>${wsShareLine(ans)}</small></p>` : ''}</div>`;
 }
 function msgHTML(m, me, att, otherName) {
   const mine = m.sender_id === me;
@@ -2838,7 +2850,7 @@ routes.tstudent = async () => {
     setTimeout(() => { window.scrollTo(0, document.body.scrollHeight); listenMessages(`student_id=eq.${sid}`, m => appendMsg(m, name)); }, 0);
     return head + `<div class="sec chatsec"><div class="chat" id="chat">${(ms.data || []).length ? ms.data.map(m => msgHTML(m, me, att, name)).join('') : `<div class="empty">還沒有對話。可以先問候一下${esc(name)}。</div>`}</div></div>${composer(sid, '回覆' + name + '…')}`;
   }
-  if (tab === 'ws') return head + `<div class="sec">${(ws.data || []).length ? ws.data.map(x => { const a = x.answers || {}; return `<div class="card"><div class="between"><b>${esc((WS[x.kind] || { title: x.kind }).title)}${a.week ? ' · 第 ' + a.week + ' 週' : ''}</b><span class="hint">${dayLabel(twDate(x.created_at)).replace(/^.* · /, '')}</span></div>${(a.q || []).map((q, i) => `<div style="margin-top:8px"><div class="hint" style="font-weight:700">${esc(q)}</div><div style="font-size:15px;line-height:1.7;white-space:pre-wrap">${esc((a.a || [])[i] || '—')}</div></div>`).join('')}<div class="hint" style="margin-top:6px">${({ class: '分享給同學', teacher: '只給老師看', private: '只有自己' }[x.visibility] || '')}</div></div>`; }).join('') : '<div class="empty">還沒有學習單。</div>'}<div style="height:12px"></div></div>`;
+  if (tab === 'ws') return head + `<div class="sec">${(ws.data || []).length ? ws.data.map(x => { const a = x.answers || {}; return `<div class="card"><div class="between"><b>${esc((WS[x.kind] || { title: x.kind }).title)}${a.week ? ' · 第 ' + a.week + ' 週' : ''}</b><span class="hint">${dayLabel(twDate(x.created_at)).replace(/^.* · /, '')}</span></div>${(a.q || []).map((q, i) => `<div style="margin-top:8px"><div class="hint" style="font-weight:700">${esc(q)}</div><div style="font-size:15px;line-height:1.7;white-space:pre-wrap">${esc((a.a || [])[i] || '—')}</div></div>`).join('')}${wsShareLine(a) ? `<div style="margin-top:8px;font-size:14px;font-weight:700;color:var(--teal-d)">${wsShareLine(a)}</div>` : ''}<div class="hint" style="margin-top:6px">${({ class: '分享給同學', teacher: '只給老師看', private: '只有自己' }[x.visibility] || '')}</div></div>`; }).join('') : '<div class="empty">還沒有學習單。</div>'}<div style="height:12px"></div></div>`;
   let last = '', list = '';
   for (const x of ss.data || []) { if (x.practiced_on !== last) { list += `<div class="hint" style="margin-top:6px;font-weight:700">${dayLabel(x.practiced_on)}</div>`; last = x.practiced_on; }
     list += `<div class="card"><div class="between"><b>${esc(x.custom_name || typeName(x.practice_type))}</b><span class="hint">${x.actual_min} 分鐘${x.planned_min ? '（設定 ' + x.planned_min + '）' : ''}${x.manual ? ' <span class="mtag">手動</span>' : ''}${x.corrected ? ' <span class="mtag">修正</span>' : ''}</span></div>${x.note ? `<div style="font-size:15px;line-height:1.6;margin-top:4px">${esc(x.note)}</div>` : ''}<div class="hint" style="margin-top:4px">${({ class: '分享給同學', teacher: '只給老師看', private: '只有自己' }[x.visibility] || '')}</div></div>`; }
@@ -2913,7 +2925,9 @@ $app.addEventListener('change', e => {
     const f = e.target.form; f.querySelectorAll('.kindchip').forEach(l => l.classList.toggle('on', l.querySelector('input').checked));
     if (f.kind.value === 'workshop' && f.starts.value && f.ends) { const d = new Date(f.starts.value + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 30); f.ends.value = d.toISOString().slice(0, 10); }
     return; }
-  if (e.target.name === 'vis' && e.target.type === 'radio') e.target.closest('.seg').querySelectorAll('label').forEach(l => l.classList.toggle('on', l.contains(e.target))); if (e.target.dataset.bindD === 'type' && D) { D.type = e.target.value; store.set('pending', D); render(); } });
+  if (['vis', 'share', 'sname'].includes(e.target.name) && e.target.type === 'radio') e.target.closest('.seg').querySelectorAll('label').forEach(l => l.classList.toggle('on', l.contains(e.target)));
+  if (e.target.name === 'share') { const fm = e.target.form; const box = fm.querySelector('.sharename'); if (box) box.hidden = e.target.value !== 'yes'; }
+  if (e.target.name === 'sname') { const al = e.target.form.querySelector('[name=alias]'); if (al) { al.hidden = e.target.value !== 'alias'; if (!al.hidden) al.focus(); } } if (e.target.dataset.bindD === 'type' && D) { D.type = e.target.value; store.set('pending', D); render(); } });
 
 $app.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -3120,7 +3134,11 @@ $app.addEventListener('submit', async e => {
       const qa = [...f.querySelectorAll('textarea')]; const a = qa.map(t => t.value.trim());
       if (!a.some(v => v)) throw new Error('至少寫一題');
       const wk = f.dataset.week ? Number(f.dataset.week) : null;
-      const { error } = await sb.from('worksheet_entries').insert({ user_id: S.session.user.id, class_id: S.member ? S.member.class_id : null, kind: f.dataset.kind, visibility: fd.get('vis'), answers: { week: wk, q: qa.map(t => t.dataset.q), a } });
+      const ans = { week: wk, q: qa.map(t => t.dataset.q), a };
+      if (fd.get('share')) { const ok = fd.get('share') === 'yes', nm = fd.get('sname') === 'alias' ? 'alias' : 'real', al = String(fd.get('alias') || '').trim();
+        if (ok && nm === 'alias' && !al) throw new Error('請寫下想用的化名');
+        ans.share = { ok, name: ok ? nm : null, alias: ok && nm === 'alias' ? al : '' }; }
+      const { error } = await sb.from('worksheet_entries').insert({ user_id: S.session.user.id, class_id: S.member ? S.member.class_id : null, kind: f.dataset.kind, visibility: fd.get('vis'), answers: ans });
       if (error) throw error;
       toast('已儲存'); go('#/log');
     } else if (kind === 'msg') {
