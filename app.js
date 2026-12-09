@@ -402,7 +402,7 @@ function show(html, nav = false, active = '') {
 function navBar(a) {
   const t = isSolo() ? [['today', '今天', icon.today], ['course', '課程', icon.course]].concat(simple() ? [] : [['companion', '念獸', icon.group]], [['log', '紀錄', icon.log], ['me', '我的', icon.chat]])
     : [['today', '今天', icon.today], ['course', '課程', icon.course], ['log', '紀錄', icon.log], ['group', '大家', icon.group], actsTeacher() ? ['teacher', '後台', icon.chat] : ['chat', '老師', icon.chat]];
-  const cur = (isSolo() ? { rules: 'companion', dex: 'companion' } : { companion: 'today', rules: 'today', me: 'today', dex: 'today', forest: 'today', ws: 'log', wsview: 'log' })[a] || a;
+  const cur = (isSolo() ? { rules: 'companion', dex: 'companion', audio: 'course' } : { audio: 'course', companion: 'today', rules: 'today', me: 'today', dex: 'today', forest: 'today', ws: 'log', wsview: 'log' })[a] || a;
   return `<nav class="tabs" aria-label="主要選單">${t.map(([k, l, i]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${i}${l}</a>`).join('')}</nav>`;
 }
 
@@ -591,7 +591,7 @@ routes.today = async () => {
       <div class="orbwrap"><div class="orb" id="orb"><div class="clock" id="clock">00:00</div><div class="what" id="what"></div><div class="state" id="state"></div></div>${partner() && !simple() ? `<div class="buddy" id="buddy" aria-hidden="true">${creatureImg(partner(), 64, { full: true, bare: true })}<span class="buddy-say" id="buddy-say"></span></div>` : ''}</div>
       <div><div class="bandtext" id="bandtext"></div><div class="btnrow" id="tbtns"></div></div>
     </div>
-    ${T.run === 'idle' ? `<button class="spacepill" data-act="space">需要停一下嗎？<b>跟著引導做三分鐘呼吸空間 ›</b></button>` : ''}
+    ${T.run === 'idle' ? `<button class="spacepill" data-act="space">需要停一下嗎？<b>跟著引導做三分鐘呼吸空間 ›</b></button><a class="spacepill audpill" href="#/audio">想跟著吳老師練習？<b>選一段引導音檔 ›</b></a>` : ''}
   </div>
   <div class="sec">
     ${a2hsBanner()}
@@ -2041,7 +2041,7 @@ function workshopPage(k) {
     <div class="hint" style="font-size:15px;margin-top:6px">工作坊後 30 天，都可以在 App 裡練習、和同學分享、問老師問題。</div>
     <a class="btn block" href="#/today" style="margin-top:10px">開始練習</a></div>`;
   return `<div class="band"><h1>${esc(k.name)}</h1><div class="sub">${after ? '謝謝你來參加。把這份覺察，帶回日常生活。' : '期待和你見面。'}</div></div>
-  <div class="sec">${after ? keyCard + hwCard + classInfoCard(k, false) : classInfoCard(k, true) + keyCard + hwCard}<div style="height:8px"></div></div>`;
+  <div class="sec">${audioEntry()}${after ? keyCard + hwCard + classInfoCard(k, false) : classInfoCard(k, true) + keyCard + hwCard}<div style="height:8px"></div></div>`;
 }
 // ---------- 報名課程：自動讀官網「最新開課」 ----------
 let UPC = null;
@@ -2064,11 +2064,36 @@ async function signupView() {
         <a class="btn ${x.full ? 'soft' : ''} block" href="${esc(x.link)}" target="_blank" rel="noopener">${x.full ? '看介紹（已額滿）' : '看介紹、報名 ›'}</a></div></article>`;
   return `<div class="band"><h1>課程</h1><div class="sub">正念空間接下來的課程和工作坊</div>${courseTabs(1)}</div>
   <div class="sec">
+    ${audioEntry()}
     ${items.length ? items.map(card).join('') : '<div class="empty">目前沒有開放報名的課程。可以到官網或 LINE 看看最新消息。</div>'}
     <a class="btn soft block" href="${UPCOMING_LINK}" target="_blank" rel="noopener">到官網看所有課程 ›</a>
     <div class="hint" style="font-size:14px;text-align:center">課程資訊會自動和官網同步。報名在官網完成。</div>
     <div style="height:8px"></div></div>`;
 }
+// ---------- 練習音檔：吳老師的引導影片（放在 YouTube，App 不佔空間） ----------
+const AUD_ORDER = ['bodyscan', 'sitting', 'breath', 'stretch', 'walking', 'eating', 'sound'];
+const ytId = u => { const m = String(u || '').match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/); return m ? m[1] : null; };
+const audioEntry = () => `<a class="card audentry" href="#/audio"><span class="audic" aria-hidden="true">🎧</span><span><b>練習音檔</b><small>跟著吳老師的引導練習，自己選想練什麼</small></span><em>›</em></a>`;
+const audFb = t => `<div class="audthumb audfb" aria-hidden="true"><span>🎧</span><b>${esc(t)}</b></div>`;
+// 封面圖載不出來（網路慢、被擋），就換成 App 配色的小卡，不留破圖
+document.addEventListener('error', e => { const im = e.target; if (im && im.classList && im.classList.contains('audthumb') && im.tagName === 'IMG') { const d = document.createElement('div'); d.innerHTML = audFb(im.dataset.fb || ''); im.replaceWith(d.firstChild); } }, true);
+routes.audio = async () => {
+  const { data } = await sb.from('audio_tracks').select('*').not('practice_type', 'is', null).order('sort');
+  const rows = (data || []).filter(a => a.url);
+  const name = id => (S.types.find(t => t.id === id) || {}).name_zh || (id === 'sound' ? '聲音靜心' : '其他練習');
+  const groups = [...new Set(rows.map(a => a.practice_type))].sort((a, b) => (AUD_ORDER.indexOf(a) + 99) % 99 - (AUD_ORDER.indexOf(b) + 99) % 99);
+  const item = a => { const id = ytId(a.url);
+    return `<div class="card aud">
+      ${id ? `<img class="audthumb" src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" alt="" loading="lazy" data-fb="${esc(name(a.practice_type))}">` : audFb(name(a.practice_type))}
+      <div class="audbody"><b>${esc(a.title)}</b><small>${a.minutes ? a.minutes + ' 分鐘 · ' : ''}吳佳霖 老師</small>
+      <button class="btn block" data-act="aud-go" data-url="${esc(a.url)}" data-type="${esc(a.practice_type)}" data-min="${a.minutes || ''}">▶ 跟著練習</button></div></div>`; };
+  return `<div class="band"><div class="toprow"><button class="pill" data-act="back" style="padding:0 14px">‹ 返回</button></div><h1>練習音檔</h1><div class="sub">想練什麼，就選什麼</div></div>
+  <div class="sec">
+    ${hint('audio', '按「跟著練習」會打開 YouTube，App 也會同時幫你開始計時。練完回到 App 按「結束練習」，就會記錄下來。')}
+    ${rows.length ? groups.map(g => `<h2 class="audh">${esc(name(g))}</h2>${rows.filter(a => a.practice_type === g).map(item).join('')}`).join('') : '<div class="empty">老師的引導音檔上架後，會出現在這裡。</div>'}
+    <div class="hint" style="font-size:14px;text-align:center">iPhone 小提醒：YouTube 在鎖螢幕時可能會停止播放，練習時可以讓螢幕亮著。</div>
+    <div style="height:8px"></div></div>`;
+};
 routes.course = async () => {
   if (isSolo() || !S.klass || qs().get('v') === 'signup') return signupView();
   if (S.klass && S.klass.kind === 'workshop') return workshopPage(S.klass).replace('</div></div>\n  <div class="sec">', '</div>' + courseTabs(0) + '</div>\n  <div class="sec">');
@@ -2080,6 +2105,7 @@ routes.course = async () => {
   return `
   <div class="band"><h1>八週課程</h1>${courseTabs(0)}<div class="chips" style="margin:10px -22px 0">${tabs}</div></div>
   <div class="sec">
+    ${audioEntry()}
     ${hint('course', '每週上完課，回來這裡看本週重點和回家練習。目前是第 <b>' + curN + '</b> 週，也可以點上面的數字看其他週。')}
     ${S.klass && (S.klass.location || S.klass.schedule || S.klass.notes) ? classInfoCard(S.klass, false) : ''}
     <div class="row" style="align-items:flex-start"><div class="orb" style="width:52px;height:52px;box-shadow:none;font-size:22px;font-weight:700">${w.week}</div><div><h2 style="font-size:20px">${esc(w.theme)}</h2><div class="hint">${esc(w.subtitle || '')}</div></div></div>
@@ -2963,6 +2989,16 @@ $app.addEventListener('click', async e => {
     case 'off': T.off = !T.off; saveT(); retrack(); rerender(); break;
     case 'bell': T.bell = !T.bell; saveT(); retrack(); rerender(); break;
     case 'buzz': T.buzz = !T.buzz; saveT(); rerender(); if (T.buzz && !navigator.vibrate) toast('這支手機的瀏覽器不支援震動（iPhone 不支援）'); break;
+    case 'aud-go': {
+      const url = b.dataset.url; if (!url) break;
+      if (T.run !== 'idle') { window.open(url, '_blank', 'noopener'); toast('計時器已經在跑了，這次的時間會照原本的計時器記錄'); break; }
+      window.open(url, '_blank', 'noopener');
+      unlockAudio();
+      if (S.types.some(t => t.id === b.dataset.type)) { T.type = b.dataset.type; T.custom = ''; } else { T.type = 'custom'; T.custom = b.closest('.aud')?.querySelector('b')?.textContent || '跟著音檔練習'; }
+      const m = Number(b.dataset.min); if (m > 0) { T.min = m; T.off = false; }
+      T.pre = null; T.run = 'on'; T.startedAt = Date.now(); T.pausedTotal = 0; T.pausedAt = null; T.alerted = false; T.upAsked = false; saveT();
+      startTrack(); keepAwake(true); startTick(); go('#/today'); break;
+    }
     case 'test-bell': unlockAudio(); bell(); if (navigator.vibrate) navigator.vibrate(300); break;
     case 'start':
       if (T.type === 'custom' && !T.custom.trim()) { toast('先幫自訂練習取個名字'); document.getElementById('cname')?.focus(); break; }

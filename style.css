@@ -850,3 +850,17 @@ body:has(#sheet) .viewpill,body:has(#tour) .viewpill{display:none}
 .upcrow{display:flex;gap:10px;font-size:15px}.upcrow span{flex:none;width:34px;color:var(--ink2)}.upcrow p{margin:0;line-height:1.6}
 .upc.full .upcimg img{filter:grayscale(.6);opacity:.8}.badge.fullb{background:#f3e3e0;color:#9a4a3c;margin-left:6px}
 .upcbody .badge{align-self:flex-start;display:inline-block}
+/* 練習音檔 */
+.audpill{text-decoration:none;margin-top:8px}
+.audentry{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit}
+.audentry .audic{font-size:26px;width:44px;height:44px;border-radius:50%;background:var(--teal-l,#e6f0ee);display:flex;align-items:center;justify-content:center;flex:none}
+.audentry b{display:block;font-size:17px}.audentry small{display:block;font-size:14px;color:var(--muted,#6b6b6b);margin-top:2px}
+.audentry em{margin-left:auto;font-style:normal;font-size:22px;color:var(--teal-d)}
+.audh{margin:18px 0 8px;font-size:18px}
+.aud{display:flex;gap:12px;align-items:flex-start;padding:12px}
+.audthumb{width:118px;aspect-ratio:16/9;object-fit:cover;border-radius:10px;flex:none;background:#eee}
+.audbody{flex:1;min-width:0}.audbody b{display:block;font-size:16px;line-height:1.35}
+.audbody small{display:block;font-size:14px;color:var(--muted,#6b6b6b);margin:3px 0 8px}
+.audbody .btn{min-height:44px;font-size:16px}
+.audfb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:linear-gradient(135deg,var(--teal) 0%,var(--teal-dd) 100%);color:#fff;text-align:center}
+.audfb span{font-size:22px}.audfb b{font-size:13px;font-weight:700;color:#fff}
