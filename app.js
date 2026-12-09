@@ -240,7 +240,7 @@ const SFX = (() => {
     space: () => play(t => { if (!playBowl(t, .7)) { loadBowl(); tone(261.63, t, 7, .14); tone(392, t + .01, 6, .05); } })                      // 開始與結束的頌缽                         // 放蛋入巢
   };
 })();
-// 真的頌缽聲（錄成檔案），App 開著時直接播；計時器鎖螢幕用的音軌也用同一個頌缽
+// 真的頌缽錄音（BigSoundBank #1110，CC0 公眾領域），App 開著時直接播；計時器鎖螢幕用的音軌也用同一個頌缽
 let BOWL_BUF = null, BELL_TAIL = null;
 const SIL_FRAME = Uint8Array.from(atob('//NExAAAAANIAAAAAExBTUUzLjEwMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'), c => c.charCodeAt(0)); // 24 毫秒的無聲 MP3 幀
 fetch('sounds/bell-tail.mp3').then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) BELL_TAIL = new Uint8Array(b); }).catch(() => {});
@@ -249,7 +249,7 @@ async function loadBowl() { if (BOWL_BUF || !audio) return BOWL_BUF; try { const
 function playBowl(t, g = .9) { if (!audio || !BOWL_BUF) return false; const src = audio.createBufferSource(), v = audio.createGain(); src.buffer = BOWL_BUF; v.gain.value = g; src.connect(v).connect(audio.destination); src.start(t); return true; }
 function bell() {
   if (!audio) return;
-  if (BOWL_BUF) { const t = audio.currentTime + .02; playBowl(t); playBowl(t + 4, .75); playBowl(t + 8, .6); return; }
+  if (BOWL_BUF) { const t = audio.currentTime + .02; playBowl(t); playBowl(t + 5, .8); playBowl(t + 10, .65); return; } // 敲三聲，跟鎖螢幕的鐘聲一樣
   loadBowl();
   const t0 = audio.currentTime;
   [0, 2.2, 4.4].forEach(d => [[528, .5], [1056, .18], [1584, .08]].forEach(([f, g]) => {
