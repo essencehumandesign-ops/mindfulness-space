@@ -321,12 +321,12 @@ function finishPractice() {
   const done = (m, extra = {}) => { D = Object.assign({}, base, { min: m, maxMin: m, okLong: m }, extra); T.pre = null;
     store.set('pending', D); T.run = 'idle'; saveT(); stopTrack(); keepAwake(false); go('#/done'); };
   const over = planned ? min > planned : min > 120;
-  if (!over) return done(min);
+  if (!over || T.contd) return done(min);
   const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'sheet';
-  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h"><h3 id="sheet-h">你真的練習了 ${min} 分鐘嗎？</h3>
-    <p style="font-size:17px;margin:0;text-align:center">${planned ? '比設定的 ' + planned + ' 分鐘還久。' : '計時器跑了超過 2 小時。'}練很久很棒，只是想確認計時器沒有忘了關 ♡</p>
-    <button class="btn block" data-ov="yes">是，記 ${min} 分鐘</button>
-    <button class="btn soft block" data-ov="no">忘了按結束，我要往下修正</button>
+  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h"><h3 id="sheet-h">這次練了 ${min} 分鐘 🌿</h3>
+    <p style="font-size:17px;margin:0;text-align:center">${planned ? '比原本設定的 ' + planned + ' 分鐘久一些。' : '這次的時間比較長。'}<br>幫你確認一下，時間有沒有記對？</p>
+    <button class="btn block" data-ov="yes">沒錯，記 ${min} 分鐘</button>
+    <button class="btn soft block" data-ov="no">我忘了按結束，調整一下時間</button>
     <button class="link" data-ov="back" style="text-align:center">回去繼續練習</button></div>`;
   document.body.appendChild(o);
   o.addEventListener('click', ev => { const b = ev.target.closest('[data-ov]'); if (!b) return; o.remove();
@@ -334,29 +334,49 @@ function finishPractice() {
     else if (b.dataset.ov === 'no') done(min, { fixing: true });
   });
 }
-// 時間到：響鐘，問要繼續還是結束；不按就繼續計時
-function timeUpSheet() {
-  if (T.run !== 'on' || T.upAsked || document.getElementById('sheet') || document.visibilityState !== 'visible') return;
-  T.upAsked = true; saveT();
-  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'upsheet';
-  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="up-h"><h3 id="up-h">${T.min} 分鐘到了 ♡</h3>
-    <p style="font-size:17px;margin:0;text-align:center">想再多待一會兒，就繼續；做完了，就結束。<br>不按的話，計時器會繼續跑。</p>
-    <button class="btn block" data-up="go">繼續練習</button><button class="btn soft block" data-up="end">結束練習</button></div>`;
-  document.body.appendChild(o);
-  o.addEventListener('click', ev => { const b = ev.target.closest('[data-up]'); if (!b) return; o.remove(); if (b.dataset.up === 'end') finishPractice(); });
+// 時間到：問「還要繼續練習嗎？」。3 分鐘內沒按，就自動停在時間到的那一刻（例如設 30 分鐘，就記 30 分鐘）
+// 按「繼續」之後，每 30 分鐘再問一次；沒設定時間（不提醒）的，60 分鐘時第一次問
+const ASK_WAIT = 180;
+const askAtSec = () => T.askAt != null ? T.askAt : (T.off ? 3600 : T.min * 60);
+function autoStop(at) {
+  document.getElementById('upsheet')?.remove(); document.getElementById('sheet')?.remove();
+  const min = Math.max(1, Math.round(at / 60));
+  D = { type: T.type, custom: T.custom, planned: T.off ? null : T.min, timedSec: at, note: '', vis: 'class', pre: T.pre || null, min, maxMin: min, okLong: min, auto: true };
+  T.pre = null; store.set('pending', D); T.run = 'idle'; saveT(); stopTrack(); keepAwake(false); go('#/done');
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && T.run === 'on' && T.alerted) setTimeout(timeUpSheet, 400); });
+function checkAsk() {
+  if (T.run !== 'on') return false;
+  const sec = elapsed(), at = askAtSec();
+  if (sec >= at + ASK_WAIT) { autoStop(at); return true; }
+  if (sec >= at && T.upAsked !== at) {
+    T.upAsked = at; T.alerted = true; saveT();
+    if (T.bell && !(timerEl && !timerEl.paused)) bell();
+    if (T.buzz && navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]);
+  }
+  if (sec >= at) timeUpSheet();
+  return false;
+}
+function timeUpSheet() {
+  if (T.run !== 'on' || document.getElementById('upsheet') || document.getElementById('sheet') || document.visibilityState !== 'visible') return;
+  const at = askAtSec(), m = Math.round(at / 60);
+  const o = document.createElement('div'); o.className = 'sheet-wrap'; o.id = 'upsheet';
+  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="up-h"><h3 id="up-h">${m} 分鐘到了 🌿</h3>
+    <p style="font-size:18px;margin:0;text-align:center"><b>還要繼續練習嗎？</b></p>
+    <p style="font-size:15px;margin:0;text-align:center;color:var(--muted)"><span id="upcd">3:00</span> 內沒有按，就會自動結束，記錄 ${m} 分鐘。</p>
+    <button class="btn block" data-up="go">繼續練習</button><button class="btn soft block" data-up="end">結束練習</button></div>`;
+  document.body.appendChild(o); updAskCd();
+  o.addEventListener('click', ev => { const b = ev.target.closest('[data-up]'); if (!b) return; o.remove();
+    if (b.dataset.up === 'end') return finishPractice();
+    T.askAt = elapsed() + 1800; T.contd = true; T.upAsked = null; saveT(); toast('好，繼續陪你練習 ♡'); });
+}
+function updAskCd() { const el = document.getElementById('upcd'); if (!el) return; const left = Math.max(0, askAtSec() + ASK_WAIT - elapsed()); el.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(checkAsk, 400); });
 function startTick() {
   clearInterval(tick);
   tick = setInterval(() => {
     if (T.run === 'idle') return clearInterval(tick);
-    const sec = elapsed();
-    if (T.run === 'on' && !T.off && !T.alerted && sec >= T.min * 60) {
-      T.alerted = true; saveT();
-      if (T.bell && !(timerEl && !timerEl.paused)) bell();
-      if (T.buzz && navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]);
-      setTimeout(timeUpSheet, 300);
-    }
+    if (checkAsk()) return clearInterval(tick);
+    updAskCd();
     // 只要畫面上有碼錶就更新（網址是 #/、空白或 #/today 都算）
     if (document.getElementById('clock')) updateTimerUI();
   }, 500);
@@ -677,6 +697,7 @@ routes.done = () => {
     <div><h1 style="font-size:25px">練習完成</h1><div class="sub" style="font-size:14px">${esc(name)}${timed ? ' · 碼錶 ' + timed : ''}</div></div>
   </div>
   <form class="form" data-form="done">
+    ${D.auto ? `<div class="card" style="background:var(--teal-l,#e6f0ee);border:0;font-size:15px;line-height:1.7">剛剛沒有按「繼續」，計時器在 <b>${D.min} 分鐘</b>時自動停下來了 🌿 這次就記錄 ${D.min} 分鐘。</div>` : ''}
     ${simple() ? '' : growHere.length ? `<div class="sandcard">${creatureImg(growHere[0], 56, { full: true, bare: true })}<div style="font-size:15px;line-height:1.5"><b>${growHere.map(c => esc(creatureInfo(c).name)).join('、')}會長大</b><br><span style="font-size:14px;color:var(--olive)">做${esc(t.name_zh)}，只會養${esc((S.families[t.family_id] || {}).name_zh || '')}家族的念獸</span></div></div>`
       : `<div class="sandcard"><img src="img/egg.png" alt=""><div style="font-size:14px;line-height:1.5"><b>蛋正在等你</b><br><span style="font-size:13px;color:var(--olive)">這次練習會放進「${esc(t.name_zh)}巢」孵蛋</span></div></div>`}
     <div class="between"><h2 style="margin:0;font-size:17px">實際練習時間</h2>${D.timedSec != null ? `<span class="hint">碼錶：${Math.max(1, Math.round(D.timedSec / 60))} 分鐘</span>` : ''}</div>
@@ -3021,14 +3042,14 @@ $app.addEventListener('click', async e => {
       unlockAudio();
       if (S.types.some(t => t.id === b.dataset.type)) { T.type = b.dataset.type; T.custom = ''; } else { T.type = 'custom'; T.custom = b.closest('.aud')?.querySelector('b')?.textContent || '跟著音檔練習'; }
       const m = Number(b.dataset.min); if (m > 0) { T.min = m; T.off = false; }
-      T.pre = null; T.run = 'on'; T.startedAt = Date.now(); T.pausedTotal = 0; T.pausedAt = null; T.alerted = false; T.upAsked = false; saveT();
+      T.pre = null; T.run = 'on'; T.startedAt = Date.now(); T.pausedTotal = 0; T.pausedAt = null; T.alerted = false; T.upAsked = null; T.askAt = null; T.contd = false; saveT();
       startTrack(); keepAwake(true); startTick(); go('#/today'); break;
     }
     case 'test-bell': unlockAudio(); bell(); if (navigator.vibrate) navigator.vibrate(300); break;
     case 'start':
       if (T.type === 'custom' && !T.custom.trim()) { toast('先幫自訂練習取個名字'); document.getElementById('cname')?.focus(); break; }
       if (!b.dataset.checked) { unlockAudio(); preCheckSheet(); break; }
-      unlockAudio(); T.run = 'on'; T.startedAt = Date.now(); T.pausedTotal = 0; T.pausedAt = null; T.alerted = false; T.upAsked = false; saveT();
+      unlockAudio(); T.run = 'on'; T.startedAt = Date.now(); T.pausedTotal = 0; T.pausedAt = null; T.alerted = false; T.upAsked = null; T.askAt = null; T.contd = false; saveT();
       startTrack(); keepAwake(true); startTick(); rerender(); break;
     case 'pause': togglePause(); break;
     case 'cancel':
@@ -3179,7 +3200,7 @@ $app.addEventListener('submit', async e => {
       if (!(D.timedSec != null && !D.manual) && (D.planned ? D.min > D.planned : D.min > 120) && D.okLong !== D.min) {
         f.querySelector('.longask')?.remove();
         const box = Object.assign(document.createElement('div'), { className: 'longask', role: 'alert' });
-        box.innerHTML = `<b>你真的練習了 ${D.min} 分鐘嗎？</b><span>${D.planned ? '比設定的 ' + D.planned + ' 分鐘還久，' : ''}練很久很棒，只是想確認計時器沒有忘了關 ♡</span><div class="row" style="gap:8px"><button type="button" class="btn" data-long="yes" style="flex:1;white-space:nowrap">沒錯，存起來</button><button type="button" class="btn soft" data-long="fix" style="flex:1">我改一下</button></div>`;
+        box.innerHTML = `<b>這次記錄是 ${D.min} 分鐘 🌿</b><span>${D.planned ? '比原本設定的 ' + D.planned + ' 分鐘久一些，' : '這次的時間比較長，'}幫你確認一下，時間有沒有記對？</span><div class="row" style="gap:8px"><button type="button" class="btn" data-long="yes" style="flex:1;white-space:nowrap">沒錯，存起來</button><button type="button" class="btn soft" data-long="fix" style="flex:1">調整一下</button></div>`;
         f.querySelector('[type=submit]').before(box); box.scrollIntoView({ block: 'center', behavior: 'smooth' });
         box.addEventListener('click', ev => { const k = ev.target.closest('[data-long]'); if (!k) return;
           if (k.dataset.long === 'yes') { D.okLong = D.min; box.remove(); f.requestSubmit(); } else { box.remove(); document.getElementById('dmin')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } });
