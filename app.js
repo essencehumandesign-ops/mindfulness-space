@@ -612,6 +612,7 @@ routes.today = async () => {
       <div><div class="bandtext" id="bandtext"></div><div class="btnrow" id="tbtns"></div></div>
     </div>
     ${T.run === 'idle' ? `<button class="spacepill" data-act="space">需要停一下嗎？<b>跟著引導做三分鐘呼吸空間 ›</b></button><a class="spacepill audpill" href="#/audio">想跟著吳老師練習？<b>選一段引導音檔 ›</b></a>` : ''}
+    ${cardEntry()}
   </div>
   <div class="sec">
     ${a2hsBanner()}
@@ -2094,6 +2095,105 @@ async function signupView() {
     <div class="hint" style="font-size:14px;text-align:center">課程資訊會自動和官網同步。報名在官網完成。</div>
     <div style="height:8px"></div></div>`;
 }
+// ---------- 今天的正念小卡：一天抽一張（文字來自官網「正念小卡」） ----------
+const KZ = '喬．卡巴金博士《當下，繁花盛開》';
+const WL = 'Wendy Lu';
+const CARDS = [
+  { t: '', b: '願意擁抱現狀且與之並存，\n即是禪修的核心。', by: KZ + ' P.54' },
+  { t: '', b: '有一種「迷失」\n叫做「與自己失聯」。', by: WL },
+  { t: '身體掃描', b: '練習讓自己將\n此時此刻充分滲入自己，\n練習確確實實去\n感受此刻。', by: WL },
+  { t: '我們常常', b: '我們常常尋覓一個空間，\n是如此的美好與快樂。\n我們常常陷入已發生的過去，\n未發生的未來。\n我們常常忘記自己身在何處。', by: WL },
+  { t: '正念是什麼？', b: '我們經常不知不覺地在作夢，\n知覺這種不知不覺，\n就是正念。', by: WL },
+  { t: '當下', b: '是唯一可以活著、感受、\n成長和改變的時刻。', by: KZ + ' P.24' },
+  { t: '', b: '因為正念，\n我們與自己產生聯繫。', by: KZ + ' P.30' },
+  { t: '', b: '正念是個簡單的概念，\n其力量來自修習和應用。', by: KZ + ' P.31' },
+  { t: '', b: '我們的恐懼和不安\n來自不知不覺的慣性反射行為，\n也就是我們所謂的\n自動導航。', by: WL },
+  { t: '', b: '我是這樣看待正念的：\n它僅僅是一種自覺的\n生活藝術。', by: KZ + ' P.32' },
+  { t: '正念是覺悟', b: '讓我們可以更清楚地看到\n自己生活中的失聯\n或不願注視的地方。', by: WL },
+  { t: '正念是欣賞', b: '欣賞迅速飄逝的情緒，\n像是喜悅、平靜和快樂。', by: WL },
+  { t: '正念是力量', b: '幫我們造渠疏通，\n引入內在的創造力、思考力、\n想像力、清明、決心、\n抉擇以及智慧的湧源。', by: WL },
+  { t: '', b: '當你煩躁時，試一試停下來。\n停下來，\n人就在那裡了，\n事情就簡單了。', by: WL },
+  { t: '正念', b: '並不要求我們去改變自己，\n也不要求達到哪個境地，\n只是要我們單純地去認識現狀。', by: WL },
+  { t: '正念就是', b: '別無所求地做一件事，\n單單就為這件事本身而做，\n不為別的。', by: WL },
+  { t: '正念是', b: '保持清明，\n知道自己在做什麼。', by: KZ + ' P.42' },
+  { t: '此時此刻問自己', b: '「我醒著嗎？」\n「我的心現在在哪？」', by: KZ + ' P.42' },
+  { t: '', b: '入息時，\n與一個完整的入息同在；\n出息時，\n與一個完成的出息同在。', by: KZ + ' P.44' },
+  { t: '你和出入息成了好朋友了嗎？', b: '它是不是很難相處？\n因為很多事干擾，\n把我們的心帶走，\n讓我們沒辦法好好與它同在。', by: WL },
+  { t: '壓力', b: '是生命中\n無可逃避的一部分。', by: KZ + ' P.54' },
+  { t: '', b: '正念是一種「修習」，\n並不是一種「排演」。', by: WL },
+  { t: '正念的修習', b: '並不是要我們一直去排演，\n然後取得進步、做到最佳的演出，\n以得到我們所想要的結果。', by: WL },
+  { t: '不必刻意', b: '我們其實不必刻意地去尋找\n何時何地來修習正念，\n只要在日常中練習靜止\n和所謂的無作為，\n然後調頻進入出入息。', by: WL },
+  { t: '', b: '禪修僅僅意謂，\n你更清楚自己在做什麼，\n因為你曾停下來，\n去注視、傾聽及理解。', by: KZ + ' P.50' },
+  { t: '叫醒自己的一個好方法', b: '就是摘下我們的夢幻眼鏡，\n不再用自己的夢幻想法，\n看待眼前的人事物。', by: WL },
+  { t: '保持單純', b: '如果你決定禪修，\n不用急著跟別人說它的好，\n因為這樣只是浪費\n你修行的能量和熱情。\n如果有股衝動想說，\n回去多禪坐，這樣你會更好。', by: WL }
+];
+// 五種紙色，跟 App 的配色同一家族
+const CARD_TONES = [['#f4e6dc', '#c4806a'], ['#e4eeec', '#577b79'], ['#f1ecdc', '#8f8a4a'], ['#eee4ea', '#9a7488'], ['#e2e9ef', '#5a7389']];
+const cardKey = () => 'mcard.' + (S.session ? S.session.user.id : 'x');
+const cardState = () => { const st = store.get(cardKey(), null) || {}; st.hist = st.hist || []; st.bag = st.bag || []; return st; };
+const todayCard = () => { const h = cardState().hist[0]; return h && h.d === todayTW() && CARDS[h.i] ? h : null; };
+function drawCard() {
+  const have = todayCard(); if (have) return have;
+  const st = cardState();
+  if (!st.bag.length) { st.bag = [...CARDS.keys()]; for (let i = st.bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [st.bag[i], st.bag[j]] = [st.bag[j], st.bag[i]]; } }
+  const rec = { d: todayTW(), i: st.bag.pop() };
+  st.hist = [rec, ...st.hist].slice(0, 400); store.set(cardKey(), st); return rec;
+}
+let cardFontReq = null;
+const cardFont = () => { if (!cardFontReq) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap'; document.head.appendChild(l); cardFontReq = true; } };
+function cardFace(i, cls = '') {
+  const c = CARDS[i], [bg, ac] = CARD_TONES[i % CARD_TONES.length];
+  const sz = (c.b.replace(/\n/g, '').length + c.t.length > 50 ? ' long' : '') + (c.t.length > 8 ? ' ltitle' : '');
+  return `<div class="mcard${sz} ${cls}" style="--pc:${bg};--ac:${ac}"><span class="mc-tape" aria-hidden="true"></span>
+    <div class="mc-in">${c.t ? `<h3>${esc(c.t)}</h3>` : ''}<p>${esc(c.b).replace(/\n/g, '<br>')}</p>
+    <small>${c.by === WL ? 'by ' + WL : '— ' + esc(c.by) + ' —'}</small></div>
+    <div class="mc-foot">正念空間 · mindfulness space</div></div>`;
+}
+const cardBack = (cls = '') => `<div class="mcard back ${cls}" aria-hidden="true"><div class="mc-backin"><img src="img/logo.png" alt=""><span>今天的正念小卡</span></div></div>`;
+function cardEntry() {
+  const h = todayCard();
+  return `<a class="spacepill cardpill" href="#/card">${h ? `今天的正念小卡<b>「${esc((CARDS[h.i].t || CARDS[h.i].b).split('\n')[0].slice(0, 14))}」再看一次 ›</b>` : `今天還沒抽小卡<b>抽一張今天的正念小卡 ›</b>`}</a>`;
+}
+routes.card = () => {
+  cardFont();
+  const h = todayCard();
+  const past = cardState().hist.filter(x => x.d !== todayTW() && CARDS[x.i]).slice(0, 30);
+  const head = `<div class="band"><div class="toprow"><button class="pill" data-act="back" style="padding:0 14px">‹ 返回</button></div><h1>今天的正念小卡</h1><div class="sub">${dayLabel(todayTW())}</div></div>`;
+  if (!h) return head + `<div class="sec cardsec">
+    <div class="deck" id="deck">${[0, 1, 2, 3, 4].map(k => cardBack('d' + k)).join('')}</div>
+    <p class="cardlead">先停一下，深呼吸一次。<br>準備好了，就抽一張給今天的自己。</p>
+    <button class="btn block" data-act="card-draw">抽一張今天的小卡</button>
+    <div class="hint" style="text-align:center">一天只能抽一張，明天再來抽新的 🌿</div></div>`;
+  return head + `<div class="sec cardsec">
+    <div class="flip ${qs().get('new') ? 'turn' : 'shown'}" id="flip"><div class="flip-in">${cardBack('fb')}${cardFace(h.i, 'ff')}</div></div>
+    <p class="cardlead">讀一次，再慢慢呼吸三次。<br>今天帶著這句話，過你的一天。</p>
+    <button class="btn block" data-act="card-share" data-i="${h.i}">存成圖片／分享</button>
+    <div class="hint" style="text-align:center">明天再來抽一張新的 🌿</div>
+    ${past.length ? `<h2 style="margin-top:14px">之前抽到的小卡</h2><div class="cardhist">${past.map(x => `<details class="card chist"><summary><span>${dayLabel(x.d).replace(/^.* · /, '')}</span><b>${esc((CARDS[x.i].t || CARDS[x.i].b).split('\n')[0])}</b></summary>${cardFace(x.i, 'small')}</details>`).join('')}</div>` : ''}
+    <div style="height:8px"></div></div>`;
+};
+// 存成圖片：用 canvas 畫一張 1080×1350 的卡
+async function cardImage(i) {
+  cardFont(); try { await document.fonts.load('48px "LXGW WenKai TC"'); await document.fonts.load('bold 48px "LXGW WenKai TC"'); } catch {}
+  const c = CARDS[i], [bg, ac] = CARD_TONES[i % CARD_TONES.length];
+  const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  g.fillStyle = '#e9efed'; g.fillRect(0, 0, W, H);
+  g.fillStyle = bg; g.fillRect(70, 90, W - 140, H - 180);
+  g.fillStyle = 'rgba(38,57,58,.07)'; for (let y = 150; y < H - 120; y += 36) for (let x = 106; x < W - 90; x += 36) { g.beginPath(); g.arc(x, y, 2, 0, 7); g.fill(); }
+  g.fillStyle = ac; g.globalAlpha = .55; g.fillRect(W / 2 - 150, 62, 300, 64); g.globalAlpha = 1;
+  const F = '"LXGW WenKai TC","Noto Sans TC",sans-serif'; g.textAlign = 'center'; g.fillStyle = '#26393a';
+  const NOSTART = '，。、；：？！」』）,.!?;:';
+  const wrap = (txt, size, maxW) => { g.font = size + 'px ' + F; const out = []; txt.split('\n').forEach(par => { let line = ''; for (const ch of par) { if (g.measureText(line + ch).width > maxW && line && !NOSTART.includes(ch)) { out.push(line); line = ch; } else line += ch; } out.push(line); }); return out; };
+  const bs = c.b.replace(/\n/g, '').length > 46 ? 44 : 50, ts = c.t.length > 8 ? 54 : 66;
+  const body = wrap(c.b, bs, W - 300), title = c.t ? wrap(c.t, ts, W - 300) : [];
+  const total = title.length * 92 + (title.length ? 40 : 0) + body.length * 82 + 110;
+  let y = Math.max(300, (H - total) / 2 + 40);
+  g.font = 'bold ' + ts + 'px ' + F; title.forEach(l => { g.fillText(l, W / 2, y); y += ts + 26; }); if (title.length) { g.fillStyle = ac; g.fillRect(W / 2 - 60, y - 52, 120, 6); g.fillStyle = '#26393a'; y += 40; }
+  g.font = bs + 'px ' + F; body.forEach(l => { g.fillText(l, W / 2, y); y += bs + 32; });
+  g.font = '34px ' + F; g.fillStyle = '#5b6e6c'; y += 40; g.fillText(c.by === WL ? 'by ' + WL : '— ' + c.by + ' —', W / 2, y);
+  g.font = '30px "Noto Sans TC",sans-serif'; g.fillStyle = ac; g.fillText('正念空間 · mindfulness space', W / 2, H - 140);
+  return await new Promise(r => cv.toBlob(r, 'image/png'));
+}
 // ---------- 練習音檔：吳老師的引導影片（放在 YouTube，App 不佔空間） ----------
 const AUD_ORDER = ['bodyscan', 'sitting', 'breath', 'stretch', 'walking', 'eating', 'sound'];
 const ytId = u => { const m = String(u || '').match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/); return m ? m[1] : null; };
@@ -2980,6 +3080,19 @@ $app.addEventListener('click', async e => {
     case 'me-partner': partnerSheet(); break;
     case 'tog-new': togetherSheet(); break;
     case 'space': guidedSpace(); break;
+    case 'card-draw': {
+      if (todayCard()) { go('#/card'); break; }
+      b.disabled = true; const deck = document.getElementById('deck'); if (deck) deck.classList.add('shuffle');
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      setTimeout(() => { drawCard(); go('#/card?new=1'); }, reduce ? 50 : 1500); break;
+    }
+    case 'card-share': {
+      const blob = await cardImage(Number(b.dataset.i)); if (!blob) break;
+      const file = new File([blob], '正念小卡.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch {} }
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '正念小卡.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('圖片存好了'); }
+      break;
+    }
     case 'voice-toggle': { const nv = VOICE.on() ? 0 : 1; store.set('spaceVoice', nv); if (!nv) VOICE.stop(); else { unlockAudio(); VOICE.say('語音引導，打開了。'); } rerender(); break; }
     case 'int-open': if (!INT) await intentionLine(); intentSheet(); break;
     case 'int-noticed': { const { error } = await sb.from('weekly_intentions').update({ noticed: b.dataset.v }).eq('user_id', S.session.user.id).eq('week_start', b.dataset.w);
