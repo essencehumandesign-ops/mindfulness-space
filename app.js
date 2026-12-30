@@ -605,14 +605,13 @@ routes.today = async () => {
   return `
   <div class="band">
     <div class="toprow"><img class="logo" src="img/logo.png" alt="mindfulness space 正念空間">${simple() ? '' : `<span data-tour="pill">${pill}</span>`}</div>
-    <a class="mehead" href="#/me" aria-label="我的頁面">${avatar(S.session.user.id, nick, 56)}<span><h1>${hi}${nick ? '，' + esc(nick) : ''}</h1><small>我的頁面 ›</small></span></a>
+    <div class="merow"><a class="mehead" href="#/me" aria-label="我的頁面">${avatar(S.session.user.id, nick, 56)}<span><h1>${hi}${nick ? '，' + esc(nick) : ''}</h1><small>我的頁面 ›</small></span></a>${cardIcon()}</div>
     ${intentLine}
     <div class="orbrow">
       <div class="orbwrap"><div class="orb" id="orb"><div class="clock" id="clock">00:00</div><div class="what" id="what"></div><div class="state" id="state"></div></div>${partner() && !simple() ? `<div class="buddy" id="buddy" aria-hidden="true">${creatureImg(partner(), 64, { full: true, bare: true })}<span class="buddy-say" id="buddy-say"></span></div>` : ''}</div>
       <div><div class="bandtext" id="bandtext"></div><div class="btnrow" id="tbtns"></div></div>
     </div>
     ${T.run === 'idle' ? `<button class="spacepill" data-act="space">需要停一下嗎？<b>跟著引導做三分鐘呼吸空間 ›</b></button><a class="spacepill audpill" href="#/audio">想跟著吳老師練習？<b>選一段引導音檔 ›</b></a>` : ''}
-    ${cardEntry()}
   </div>
   <div class="sec">
     ${a2hsBanner()}
@@ -2219,6 +2218,12 @@ function cardFace(i, cls = '') {
   return `<div class="mcard img ${cls}"><img class="mc-pic" src="${cardSrc(i)}" alt="${esc(cardAlt(c))}">${!simple() && c.cr ? `<img class="mc-cr" src="creatures/${esc(c.cr)}" alt="" aria-hidden="true">` : ''}</div>`;
 }
 const cardBack = (cls = '') => `<div class="mcard back ${cls}" aria-hidden="true"><div class="mc-backin"><img src="img/logo.png" alt=""><span>今天的正念小卡</span></div></div>`;
+// 今天頁右上角：兩張疊在一起的小卡。還沒抽的話有一個小點提醒
+function cardIcon() {
+  const h = todayCard();
+  return `<a class="cardicon" href="#/card" aria-label="${h ? '看今天的正念小卡' : '抽一張今天的正念小卡（今天還沒抽）'}">
+    <span class="ci-back" aria-hidden="true"></span><span class="ci-front" aria-hidden="true"><img src="img/logo.png" alt=""></span>${h ? '' : '<span class="ci-dot" aria-hidden="true"></span>'}<span class="ci-lab">今日小卡</span></a>`;
+}
 function cardEntry() {
   const h = todayCard();
   return `<a class="spacepill cardpill" href="#/card">${h ? `今天的正念小卡<b>「${esc((CARDS[h.i].t || CARDS[h.i].b).split('\n')[0].slice(0, 14))}」再看一次 ›</b>` : `今天還沒抽小卡<b>抽一張今天的正念小卡 ›</b>`}</a>`;

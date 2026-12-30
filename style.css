@@ -923,3 +923,23 @@ body:has(#sheet) .viewpill,body:has(#tour) .viewpill{display:none}
 .mcard.img .mc-pic{position:absolute;inset:0;width:100%;height:100%;display:block}
 .mcard.img .mc-cr{position:absolute;right:5.6%;bottom:3.68%;width:21%;height:16.8%;object-fit:contain;object-position:center bottom}
 .mcard.img.small{aspect-ratio:4/5;min-height:0;margin-top:10px}
+/* 今天頁右上角的小卡 */
+.toprt{display:flex;align-items:center;gap:10px}
+.cardicon{position:relative;display:block;width:44px;height:52px;text-decoration:none;flex:none}
+.cardicon .ci-back,.cardicon .ci-front{position:absolute;width:32px;height:40px;border-radius:4px;top:0;left:6px;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.cardicon .ci-back{background:#f1e0d4;transform:rotate(-12deg) translate(-4px,2px)}
+.cardicon .ci-front{background:#3f5b59;border:1.5px solid rgba(255,255,255,.7);transform:rotate(6deg) translate(4px,0);overflow:hidden;display:flex;align-items:center;justify-content:center}
+.cardicon .ci-front img{width:70%;filter:brightness(0) invert(1);opacity:.9}
+.cardicon.done .ci-front{background:#fff;border-color:#fff}
+.cardicon.done .ci-front img{width:100%;height:100%;object-fit:cover;filter:none;opacity:1}
+.cardicon .ci-dot{position:absolute;top:-4px;right:0;width:12px;height:12px;border-radius:50%;background:#f0c86a;border:2px solid var(--teal)}
+.cardicon .ci-lab{position:absolute;left:0;right:0;bottom:-4px;text-align:center;font-size:11px;color:#fff;letter-spacing:.05em}
+/* 小卡移到問候那一行的右邊，比較大 */
+.merow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.merow .mehead{flex:1;min-width:0}
+.merow .cardicon{width:62px;height:76px;margin-right:4px}
+.merow .cardicon .ci-back,.merow .cardicon .ci-front{width:46px;height:58px;left:8px;border-radius:5px}
+.merow .cardicon .ci-back{transform:rotate(-10deg) translate(-6px,3px)}
+.merow .cardicon .ci-front{transform:rotate(5deg) translate(5px,0)}
+.merow .cardicon .ci-dot{top:-5px;right:-2px;width:14px;height:14px}
+.merow .cardicon .ci-lab{bottom:-6px;font-size:12px}
