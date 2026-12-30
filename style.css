@@ -947,3 +947,9 @@ body:has(#sheet) .viewpill,body:has(#tour) .viewpill{display:none}
 .quickmins{display:flex;flex-wrap:wrap;gap:6px}
 .quickmins .chip{min-width:48px;min-height:40px;justify-content:center}
 .round{touch-action:manipulation;-webkit-user-select:none;user-select:none}
+/* 分鐘可以直接打字 */
+.minbox .mininput{width:2.6em;border:0;background:transparent;text-align:center;font:inherit;font-weight:700;color:inherit;padding:0;-moz-appearance:textfield;appearance:textfield;border-bottom:2px dashed var(--line2);border-radius:0}
+.minbox.big .mininput{font-size:28px;width:2.6em}
+.minbox:not(.big) .mininput{font-size:21px}
+.minbox .mininput::-webkit-outer-spin-button,.minbox .mininput::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.minbox .mininput:focus{outline:none;border-bottom-color:var(--teal)}
