@@ -2111,7 +2111,7 @@ const CARDS = [
   { t: '', b: '我是這樣看待正念的：\n它僅僅是一種自覺的\n生活藝術。', by: KZ + ' P.32' },
   { t: '正念是覺悟', b: '讓我們可以更清楚地看到\n自己生活中的失聯\n或不願注視的地方。', by: WL },
   { t: '正念是欣賞', b: '欣賞迅速飄逝的情緒，\n像是喜悅、平靜和快樂。', by: WL },
-  { t: '正念是力量', b: '幫我們造渠疏通，\n引入內在的創造力、思考力、\n想像力、清明、決心、\n抉擇以及智慧的湧源。', by: WL },
+  { t: '正念是力量', b: '幫我們造渠疏通，\n引入內在的創造力、思考力、\n想像力、親民、決心、\n抉擇以及智慧的湧源。', by: WL },
   { t: '', b: '當你煩躁時，試一試停下來。\n停下來，\n人就在那裡了，\n事情就簡單了。', by: WL },
   { t: '正念', b: '並不要求我們去改變自己，\n也不要求達到哪個境地，\n只是要我們單純地去認識現狀。', by: WL },
   { t: '正念就是', b: '別無所求地做一件事，\n單單就為這件事本身而做，\n不為別的。', by: WL },
@@ -2140,7 +2140,7 @@ function drawCard() {
   st.hist = [rec, ...st.hist].slice(0, 400); store.set(cardKey(), st); return rec;
 }
 let cardFontReq = null;
-const cardFont = () => { if (!cardFontReq) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap'; document.head.appendChild(l); cardFontReq = true; } };
+const cardFont = () => { if (!cardFontReq) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'fonts/iansui/iansui.css'; document.head.appendChild(l); cardFontReq = true; } };
 function cardFace(i, cls = '') {
   const c = CARDS[i], [bg, ac] = CARD_TONES[i % CARD_TONES.length];
   const sz = (c.b.replace(/\n/g, '').length + c.t.length > 50 ? ' long' : '') + (c.t.length > 8 ? ' ltitle' : '');
@@ -2174,21 +2174,22 @@ routes.card = () => {
 };
 // 存成圖片：用 canvas 畫一張 1080×1350 的卡
 async function cardImage(i) {
-  cardFont(); try { await document.fonts.load('48px "LXGW WenKai TC"'); await document.fonts.load('bold 48px "LXGW WenKai TC"'); } catch {}
-  const c = CARDS[i], [bg, ac] = CARD_TONES[i % CARD_TONES.length];
+  cardFont(); const c = CARDS[i];
+  try { await document.fonts.load('48px "Iansui"', c.t + c.b + c.by + '正念空間'); } catch {}
+  const [bg, ac] = CARD_TONES[i % CARD_TONES.length];
   const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
   g.fillStyle = '#e9efed'; g.fillRect(0, 0, W, H);
   g.fillStyle = bg; g.fillRect(70, 90, W - 140, H - 180);
   g.fillStyle = 'rgba(38,57,58,.07)'; for (let y = 150; y < H - 120; y += 36) for (let x = 106; x < W - 90; x += 36) { g.beginPath(); g.arc(x, y, 2, 0, 7); g.fill(); }
   g.fillStyle = ac; g.globalAlpha = .55; g.fillRect(W / 2 - 150, 62, 300, 64); g.globalAlpha = 1;
-  const F = '"LXGW WenKai TC","Noto Sans TC",sans-serif'; g.textAlign = 'center'; g.fillStyle = '#26393a';
+  const F = '"Iansui","Noto Sans TC",sans-serif'; g.textAlign = 'center'; g.fillStyle = '#26393a';
   const NOSTART = '，。、；：？！」』）,.!?;:';
   const wrap = (txt, size, maxW) => { g.font = size + 'px ' + F; const out = []; txt.split('\n').forEach(par => { let line = ''; for (const ch of par) { if (g.measureText(line + ch).width > maxW && line && !NOSTART.includes(ch)) { out.push(line); line = ch; } else line += ch; } out.push(line); }); return out; };
   const bs = c.b.replace(/\n/g, '').length > 46 ? 44 : 50, ts = c.t.length > 8 ? 54 : 66;
   const body = wrap(c.b, bs, W - 300), title = c.t ? wrap(c.t, ts, W - 300) : [];
   const total = title.length * 92 + (title.length ? 40 : 0) + body.length * 82 + 110;
   let y = Math.max(300, (H - total) / 2 + 40);
-  g.font = 'bold ' + ts + 'px ' + F; title.forEach(l => { g.fillText(l, W / 2, y); y += ts + 26; }); if (title.length) { g.fillStyle = ac; g.fillRect(W / 2 - 60, y - 52, 120, 6); g.fillStyle = '#26393a'; y += 40; }
+  g.font = ts + 'px ' + F; title.forEach(l => { g.fillText(l, W / 2, y); y += ts + 26; }); if (title.length) { g.fillStyle = ac; g.fillRect(W / 2 - 60, y - 52, 120, 6); g.fillStyle = '#26393a'; y += 40; }
   g.font = bs + 'px ' + F; body.forEach(l => { g.fillText(l, W / 2, y); y += bs + 32; });
   g.font = '34px ' + F; g.fillStyle = '#5b6e6c'; y += 40; g.fillText(c.by === WL ? 'by ' + WL : '— ' + c.by + ' —', W / 2, y);
   g.font = '30px "Noto Sans TC",sans-serif'; g.fillStyle = ac; g.fillText('正念空間 · mindfulness space', W / 2, H - 140);
