@@ -2099,55 +2099,124 @@ async function signupView() {
 const KZ = '喬．卡巴金博士《當下，繁花盛開》';
 const WL = 'Wendy Lu';
 const CARDS = [
-  { t: '', b: '願意擁抱現狀且與之並存，\n即是禪修的核心。', by: KZ + ' P.54' },
-  { t: '', b: '有一種「迷失」\n叫做「與自己失聯」。', by: WL },
-  { t: '身體掃描', b: '練習讓自己將\n此時此刻充分滲入自己，\n練習確確實實去\n感受此刻。', by: WL },
-  { t: '我們常常', b: '我們常常尋覓一個空間，\n是如此的美好與快樂。\n我們常常陷入已發生的過去，\n未發生的未來。\n我們常常忘記自己身在何處。', by: WL },
-  { t: '正念是什麼？', b: '我們經常不知不覺地在作夢，\n知覺這種不知不覺，\n就是正念。', by: WL },
-  { t: '當下', b: '是唯一可以活著、感受、\n成長和改變的時刻。', by: KZ + ' P.24' },
-  { t: '', b: '因為正念，\n我們與自己產生聯繫。', by: KZ + ' P.30' },
-  { t: '', b: '正念是個簡單的概念，\n其力量來自修習和應用。', by: KZ + ' P.31' },
-  { t: '', b: '我們的恐懼和不安\n來自不知不覺的慣性反射行為，\n也就是我們所謂的\n自動導航。', by: WL },
-  { t: '', b: '我是這樣看待正念的：\n它僅僅是一種自覺的\n生活藝術。', by: KZ + ' P.32' },
-  { t: '正念是覺悟', b: '讓我們可以更清楚地看到\n自己生活中的失聯\n或不願注視的地方。', by: WL },
-  { t: '正念是欣賞', b: '欣賞迅速飄逝的情緒，\n像是喜悅、平靜和快樂。', by: WL },
-  { t: '正念是力量', b: '幫我們造渠疏通，\n引入內在的創造力、思考力、\n想像力、親民、決心、\n抉擇以及智慧的湧源。', by: WL },
-  { t: '', b: '當你煩躁時，試一試停下來。\n停下來，\n人就在那裡了，\n事情就簡單了。', by: WL },
-  { t: '正念', b: '並不要求我們去改變自己，\n也不要求達到哪個境地，\n只是要我們單純地去認識現狀。', by: WL },
-  { t: '正念就是', b: '別無所求地做一件事，\n單單就為這件事本身而做，\n不為別的。', by: WL },
-  { t: '正念是', b: '保持清明，\n知道自己在做什麼。', by: KZ + ' P.42' },
-  { t: '此時此刻問自己', b: '「我醒著嗎？」\n「我的心現在在哪？」', by: KZ + ' P.42' },
-  { t: '', b: '入息時，\n與一個完整的入息同在；\n出息時，\n與一個完成的出息同在。', by: KZ + ' P.44' },
-  { t: '你和出入息成了好朋友了嗎？', b: '它是不是很難相處？\n因為很多事干擾，\n把我們的心帶走，\n讓我們沒辦法好好與它同在。', by: WL },
-  { t: '壓力', b: '是生命中\n無可逃避的一部分。', by: KZ + ' P.54' },
-  { t: '', b: '正念是一種「修習」，\n並不是一種「排演」。', by: WL },
-  { t: '正念的修習', b: '並不是要我們一直去排演，\n然後取得進步、做到最佳的演出，\n以得到我們所想要的結果。', by: WL },
-  { t: '不必刻意', b: '我們其實不必刻意地去尋找\n何時何地來修習正念，\n只要在日常中練習靜止\n和所謂的無作為，\n然後調頻進入出入息。', by: WL },
-  { t: '', b: '禪修僅僅意謂，\n你更清楚自己在做什麼，\n因為你曾停下來，\n去注視、傾聽及理解。', by: KZ + ' P.50' },
-  { t: '叫醒自己的一個好方法', b: '就是摘下我們的夢幻眼鏡，\n不再用自己的夢幻想法，\n看待眼前的人事物。', by: WL },
-  { t: '保持單純', b: '如果你決定禪修，\n不用急著跟別人說它的好，\n因為這樣只是浪費\n你修行的能量和熱情。\n如果有股衝動想說，\n回去多禪坐，這樣你會更好。', by: WL }
+  {"t": "", "b": "願意擁抱現狀且與之並存，\n即是禪修的核心。", "by": "喬．卡巴金博士《當下，繁花盛開》 P.54", "cr": "gengen/final-earth.png"},
+  {"t": "", "b": "有一種「迷失」\n叫做「與自己失聯」。", "by": "Wendy Lu", "cr": "shishi/final-grape.png"},
+  {"t": "身體掃描", "b": "練習讓自己將\n此時此刻充分滲入自己，\n練習確確實實去\n感受此刻。", "by": "Wendy Lu", "cr": "gengen/final-sole.png"},
+  {"t": "我們常常", "b": "我們常常尋覓一個空間，\n是如此的美好與快樂。\n我們常常陷入已發生的過去，\n未發生的未來。\n我們常常忘記自己身在何處。", "by": "Wendy Lu", "cr": "shishi/final-hug.png"},
+  {"t": "正念是什麼？", "b": "我們經常不知不覺地在作夢，\n知覺這種不知不覺，\n就是正念。", "by": "Wendy Lu", "cr": "huhu/final-moon.png"},
+  {"t": "當下", "b": "是唯一可以活著、感受、\n成長和改變的時刻。", "by": "喬．卡巴金博士《當下，繁花盛開》 P.24", "cr": "shishi/final-lake.png"},
+  {"t": "", "b": "因為正念，\n我們與自己產生聯繫。", "by": "喬．卡巴金博士《當下，繁花盛開》 P.30", "cr": "guangguang/final-candle.png"},
+  {"t": "", "b": "正念是個簡單的概念，\n其力量來自修習和應用。", "by": "喬．卡巴金博士《當下，繁花盛開》 P.31", "cr": "gengen/final-balance.png"},
+  {"t": "", "b": "我們的恐懼和不安\n來自不知不覺的慣性反射行為，\n也就是我們所謂的\n自動導航。", "by": "Wendy Lu", "cr": "liuliu/final-storm.png"},
+  {"t": "", "b": "我是這樣看待正念的：\n它僅僅是一種自覺的\n生活藝術。", "by": "喬．卡巴金博士《當下，繁花盛開》 P.32", "cr": "shuishui/final-brush.png"},
+  {"t": "正念是覺悟", "b": "讓我們可以更清楚地看到\n自己生活中的失聯\n或不願注視的地方。", "by": "Wendy Lu", "cr": "guangguang/final-lantern.png"},
+  {"t": "正念是欣賞", "b": "欣賞迅速飄逝的情緒，\n像是喜悅、平靜和快樂。", "by": "Wendy Lu", "cr": "guangguang/final-sunflower.png"},
+  {"t": "正念是力量", "b": "幫我們造渠疏通，\n引入內在的創造力、思考力、\n想像力、親民、決心、\n抉擇以及智慧的湧源。", "by": "Wendy Lu", "cr": "gengen/final-circle.png"},
+  {"t": "", "b": "當你煩躁時，試一試停下來。\n停下來，\n人就在那裡了，\n事情就簡單了。", "by": "Wendy Lu", "cr": "huhu/final-bubble.png"},
+  {"t": "正念", "b": "並不要求我們去改變自己，\n也不要求達到哪個境地，\n只是要我們單純地去認識現狀。", "by": "Wendy Lu", "cr": "shishi/final-rain.png"},
+  {"t": "正念就是", "b": "別無所求地做一件事，\n單單就為這件事本身而做，\n不為別的。", "by": "Wendy Lu", "cr": "shuishui/final-dishes.png"},
+  {"t": "正念是", "b": "保持清明，\n知道自己在做什麼。", "by": "喬．卡巴金博士《當下，繁花盛開》 P.42", "cr": "guangguang/final-constellation.png"},
+  {"t": "此時此刻問自己", "b": "「我醒著嗎？」\n「我的心現在在哪？」", "by": "喬．卡巴金博士《當下，繁花盛開》 P.42", "cr": "huhu/final-aurora.png"},
+  {"t": "", "b": "入息時，\n與一個完整的入息同在；\n出息時，\n與一個完成的出息同在。", "by": "喬．卡巴金博士《當下，繁花盛開》 P.44", "cr": "huhu/final-wave.png"},
+  {"t": "你和出入息成了好朋友了嗎？", "b": "它是不是很難相處？\n因為很多事干擾，\n把我們的心帶走，\n讓我們沒辦法好好與它同在。", "by": "Wendy Lu", "cr": "huhu/final-bird.png"},
+  {"t": "壓力", "b": "是生命中\n無可逃避的一部分。", "by": "喬．卡巴金博士《當下，繁花盛開》 P.54", "cr": "liuliu/final-bells.png"},
+  {"t": "", "b": "正念是一種「修習」，\n並不是一種「排演」。", "by": "Wendy Lu", "cr": "gengen/final-forest.png"},
+  {"t": "正念的修習", "b": "並不是要我們一直去排演，\n然後取得進步、做到最佳的演出，\n以得到我們所想要的結果。", "by": "Wendy Lu", "cr": "liuliu/final-pause.png"},
+  {"t": "不必刻意", "b": "我們其實不必刻意地去尋找\n何時何地來修習正念，\n只要在日常中練習靜止\n和所謂的無作為，\n然後調頻進入出入息。", "by": "Wendy Lu", "cr": "shishi/final-tea.png"},
+  {"t": "", "b": "禪修僅僅意謂，\n你更清楚自己在做什麼，\n因為你曾停下來，\n去注視、傾聽及理解。", "by": "喬．卡巴金博士《當下，繁花盛開》 P.50", "cr": "shuishui/final-life.png"},
+  {"t": "叫醒自己的一個好方法", "b": "就是摘下我們的夢幻眼鏡，\n不再用自己的夢幻想法，\n看待眼前的人事物。", "by": "Wendy Lu", "cr": "huhu/final-blossom.png"},
+  {"t": "保持單純", "b": "如果你決定禪修，\n不用急著跟別人說它的好，\n因為這樣只是浪費\n你修行的能量和熱情。\n如果有股衝動想說，\n回去多禪坐，這樣你會更好。", "by": "Wendy Lu", "cr": "shishi/final-bowl.png"},
+  {"t": "呼吸", "b": "呼吸一直都在，\n從來不必等你準備好。", "by": "", "cr": "huhu/final-chime.png"},
+  {"t": "", "b": "慌亂的時候，\n先找到一次呼吸，\n再找到下一次。", "by": "", "cr": "huhu/final-dandelion.png"},
+  {"t": "回家的路", "b": "不管心飄得多遠，\n一次呼吸，\n就能把你帶回來。", "by": "", "cr": "huhu/final-mist.png"},
+  {"t": "", "b": "吸氣，知道自己在吸氣；\n吐氣，知道自己在吐氣。\n這樣就夠了。", "by": "", "cr": "huhu/final-pinwheel.png"},
+  {"t": "三次呼吸", "b": "回訊息之前、開門之前、\n開口之前，\n先給自己三次呼吸。", "by": "", "cr": "shuishui/final-soup.png"},
+  {"t": "", "b": "呼吸不用變得更好，\n只需要被看見。", "by": "", "cr": "huhu/final-rainbow.png"},
+  {"t": "長長的吐氣", "b": "吐氣慢一點、長一點，\n身體會聽懂你在說\n「沒事了」。", "by": "", "cr": "huhu/final-snow.png"},
+  {"t": "", "b": "每一次呼吸都是新的，\n每一刻都可以重新開始。", "by": "", "cr": "liuliu/final-bridge.png"},
+  {"t": "呼吸空間", "b": "停下來三分鐘：\n看看現在，跟著呼吸，\n再把覺察擴展到整個身體。", "by": "", "cr": "shishi/final-butterfly.png"},
+  {"t": "身體知道", "b": "頭腦還在解釋，\n身體早就知道了。\n今天聽聽它想說什麼。", "by": "", "cr": "gengen/final-lantern.png"},
+  {"t": "", "b": "肩膀是不是\n又悄悄聳起來了？\n讓它慢慢放下來。", "by": "", "cr": "shishi/final-snail.png"},
+  {"t": "雙腳", "b": "站著的時候，\n感覺雙腳踩在地上。\n大地一直穩穩地接住你。", "by": "", "cr": "gengen/final-stones.png"},
+  {"t": "", "b": "緊繃不是敵人，\n它只是想告訴你：\n你已經撐很久了。", "by": "", "cr": "guangguang/final-firefly.png"},
+  {"t": "正念伸展", "b": "伸展到有感覺的地方\n就停下來，\n在那裡呼吸，\n不用再往前推。", "by": "", "cr": "liuliu/final-swing.png"},
+  {"t": "", "b": "身體不是需要修理的機器，\n而是陪你走過每一天的家。", "by": "", "cr": "guangguang/final-blanket.png"},
+  {"t": "吃一口飯", "b": "今天吃第一口飯時，\n慢下來嚐嚐看：\n它是什麼味道、什麼溫度？", "by": "", "cr": "chacha/final-chew.png"},
+  {"t": "走路", "b": "走路的時候，\n就只是走路。\n感覺腳抬起、移動、放下。", "by": "", "cr": "gengen/final-moss.png"},
+  {"t": "", "b": "累了就休息，\n不是偷懶，\n是對身體誠實。", "by": "", "cr": "shuishui/final-bath.png"},
+  {"t": "此刻", "b": "你正在讀這句話，\n這就是當下。\n歡迎回來。", "by": "", "cr": "guangguang/final-sun.png"},
+  {"t": "", "b": "洗碗的時候就洗碗，\n喝水的時候就喝水。\n生活本身就是練習。", "by": "", "cr": "shuishui/final-drink.png"},
+  {"t": "自動導航", "b": "今天找一件\n每天都做的小事，\n試著像第一次那樣去做它。", "by": "", "cr": "chacha/final-aftertaste.png"},
+  {"t": "", "b": "當下不一定舒服，\n但它是真的，\n也是唯一能好好活著的地方。", "by": "", "cr": "shishi/final-kintsugi.png"},
+  {"t": "初心", "b": "用第一次看見的眼睛，\n看看今天的天空、\n身邊的人、手上的杯子。", "by": "", "cr": "gengen/final-butterfly.png"},
+  {"t": "", "b": "生活不是等到某一天才開始，\n它就發生在這一刻。", "by": "", "cr": "shuishui/final-umbrella.png"},
+  {"t": "慢一點", "b": "慢一點，\n不是為了做得更少，\n而是為了真的在場。", "by": "", "cr": "gengen/final-turtle.png"},
+  {"t": "", "b": "一天裡有很多小小的空隙：\n等紅燈、排隊、燒開水。\n都可以用來呼吸。", "by": "", "cr": "shuishui/final-wait.png"},
+  {"t": "一次一件事", "b": "今天試著只做一件事，\n把心放在這件事上。", "by": "", "cr": "chacha/final-aroma.png"},
+  {"t": "", "b": "不必把每一刻都填滿。\n留一點空白，\n給自己喘口氣。", "by": "", "cr": "liuliu/final-cocoon.png"},
+  {"t": "念頭", "b": "念頭只是念頭，\n不一定是事實。", "by": "", "cr": "shishi/final-leaf.png"},
+  {"t": "", "b": "像看天上的雲一樣\n看你的念頭：\n來了，停一下，又飄走。", "by": "", "cr": "shishi/final-cloud.png"},
+  {"t": "情緒的天氣", "b": "情緒像天氣，有晴有雨。\n你是天空，\n不是那片雲。", "by": "", "cr": "liuliu/final-seasons.png"},
+  {"t": "", "b": "生氣的時候，\n先感覺身體哪裡熱了、哪裡緊了，\n再決定要說什麼。", "by": "", "cr": "chacha/final-bittersweet.png"},
+  {"t": "說出來", "b": "試著輕輕說：\n「這是擔心。」「這是難過。」\n說出來，就多了一點空間。", "by": "", "cr": "shuishui/final-diary.png"},
+  {"t": "", "b": "不需要喜歡每一種感受，\n只要願意讓它來，\n也讓它走。", "by": "", "cr": "liuliu/final-dew.png"},
+  {"t": "心又跑走了", "b": "發現心跑走了，\n那一刻就是正念。\n輕輕地把它帶回來，\n不用責備。", "by": "", "cr": "shuishui/final-dog.png"},
+  {"t": "", "b": "焦慮常常住在未來，\n後悔常常住在過去。\n回到這一口呼吸吧。", "by": "", "cr": "huhu/final-rainbow.png"},
+  {"t": "", "b": "情緒來的時候，\n不急著推開，\n也不急著抓住。\n看看它，就好。", "by": "", "cr": "liuliu/final-fall.png"},
+  {"t": "腦袋裡的劇場", "b": "頭腦很會編故事。\n看見故事，\n就不必一直演下去。", "by": "", "cr": "chacha/final-craving.png"},
+  {"t": "停一拍", "b": "想反應的那一刻，\n先停一拍。\n那一拍裡，就有選擇。", "by": "", "cr": "chacha/final-full.png"},
+  {"t": "", "b": "困難的時候，問問自己：\n此刻我需要的是什麼？", "by": "", "cr": "guangguang/final-honey.png"},
+  {"t": "和困難待一會兒", "b": "不舒服來了，\n先別急著逃開。\n和它待一下，\n它可能會慢慢改變。", "by": "", "cr": "shishi/final-lake.png"},
+  {"t": "", "b": "你不必一次解決所有的事，\n只要照顧好眼前這一刻。", "by": "", "cr": "gengen/final-mud.png"},
+  {"t": "停", "b": "停下來，深呼吸，\n觀察，再繼續。", "by": "", "cr": "liuliu/final-fruit.png"},
+  {"t": "", "b": "今天很難的話，\n就只要過好這一個小時。\n這一個小時太難，\n就只要過好這一次呼吸。", "by": "", "cr": "liuliu/final-patchwork.png"},
+  {"t": "", "b": "壓力大的時候，\n世界會變得很窄。\n一次深呼吸，讓它寬一點。", "by": "", "cr": "huhu/final-snow.png"},
+  {"t": "放慢腳步", "b": "越急的時候越要慢下來，\n慢下來才看得清楚。", "by": "", "cr": "gengen/final-petals.png"},
+  {"t": "", "b": "痛是真的，\n但痛上面加上的那些故事，\n可以輕輕放下。", "by": "", "cr": "liuliu/final-rolypoly.png"},
+  {"t": "慈心", "b": "願我平安，願我健康，\n願我自在，願我快樂。", "by": "", "cr": "guangguang/final-heartbeat.png"},
+  {"t": "", "b": "用你對好朋友說話的語氣，\n對自己說話。", "by": "", "cr": "chacha/final-iced.png"},
+  {"t": "已經夠好", "b": "你不需要變成更好的人\n才值得被愛。\n現在的你，已經夠好。", "by": "", "cr": "guangguang/final-onsen.png"},
+  {"t": "", "b": "今天辛苦了。\n把手放在胸口，\n謝謝一路撐著的自己。", "by": "", "cr": "guangguang/final-palms.png"},
+  {"t": "", "b": "做不到也沒關係。\n明天、下一次呼吸，\n都可以重新開始。", "by": "", "cr": "liuliu/final-rolypoly.png"},
+  {"t": "溫柔", "b": "對自己溫柔，不是放縱，\n而是讓心有力氣\n再走下去。", "by": "", "cr": "guangguang/final-prism.png"},
+  {"t": "", "b": "你也是\n需要被照顧的人。", "by": "", "cr": "shuishui/final-watering.png"},
+  {"t": "不完美", "b": "練習不是為了變得完美，\n而是學會和不完美的自己\n好好相處。", "by": "", "cr": "shishi/final-kintsugi.png"},
+  {"t": "", "b": "給自己一點時間。\n花不會因為被催促\n就開得比較快。", "by": "", "cr": "gengen/final-mud.png"},
+  {"t": "", "b": "照顧好自己，\n才有力氣照顧你愛的人。", "by": "", "cr": "guangguang/final-onsen.png"},
+  {"t": "不評判", "b": "先看見，再說好壞。\n很多時候，\n看見就夠了。", "by": "", "cr": "shishi/final-leaf.png"},
+  {"t": "耐心", "b": "種子發芽需要時間，\n心也是。\n給事情它需要的時間。", "by": "", "cr": "shishi/final-seed.png"},
+  {"t": "接納", "b": "接納不是放棄，\n而是先承認：\n事情現在就是這樣。", "by": "", "cr": "shishi/final-rain.png"},
+  {"t": "放下", "b": "放下不是丟掉，\n而是不再緊緊抓住。", "by": "", "cr": "liuliu/final-seasons.png"},
+  {"t": "信任", "b": "相信自己的感受，\n相信身體的智慧。", "by": "", "cr": "gengen/final-petals.png"},
+  {"t": "不強求", "b": "練習時不用追求放鬆，\n放鬆常常在不強求的時候\n自己來。", "by": "", "cr": "liuliu/final-storm.png"},
+  {"t": "感謝", "b": "今天找三件小事說聲謝謝：\n一杯熱茶、一個微笑、\n一次好好的呼吸。", "by": "", "cr": "chacha/final-thanks.png"},
+  {"t": "慷慨", "b": "給出一個微笑、一句問候，\n心也會跟著變得柔軟。", "by": "", "cr": "chacha/final-share.png"},
+  {"t": "傾聽", "b": "今天好好聽一個人說話，\n不急著回答，\n不急著給建議。", "by": "", "cr": "shuishui/final-listen.png"},
+  {"t": "", "b": "開口之前，\n先感覺一下自己：\n我現在是什麼心情？", "by": "", "cr": "shishi/final-seed.png"},
+  {"t": "正念溝通", "b": "說出你的感受和需要，\n而不是對方的錯。", "by": "", "cr": "chacha/final-ichigo.png"},
+  {"t": "", "b": "每個人都在面對\n你看不見的辛苦。", "by": "", "cr": "shuishui/final-life.png"},
+  {"t": "同在", "b": "陪伴一個人，\n有時候不用說什麼，\n只要在。", "by": "", "cr": "guangguang/final-palms.png"},
+  {"t": "", "b": "吵架的時候，先暫停。\n給彼此一次呼吸，\n再決定下一句話。", "by": "", "cr": "liuliu/final-swing.png"},
+  {"t": "願你", "b": "想起一個你在乎的人，\n在心裡對他說：\n願你平安，願你快樂。", "by": "", "cr": "guangguang/final-prism.png"},
+  {"t": "繼續前行", "b": "練習沒有終點。\n每一天、每一次呼吸，\n都是新的開始。", "by": "", "cr": "liuliu/final-bells.png"}
 ];
-// 五種紙色，跟 App 的配色同一家族
-const CARD_TONES = [['#f4e6dc', '#c4806a'], ['#e4eeec', '#577b79'], ['#f1ecdc', '#8f8a4a'], ['#eee4ea', '#9a7488'], ['#e2e9ef', '#5a7389']];
 const cardKey = () => 'mcard.' + (S.session ? S.session.user.id : 'x');
 const cardState = () => { const st = store.get(cardKey(), null) || {}; st.hist = st.hist || []; st.bag = st.bag || []; return st; };
 const todayCard = () => { const h = cardState().hist[0]; return h && h.d === todayTW() && CARDS[h.i] ? h : null; };
 function drawCard() {
   const have = todayCard(); if (have) return have;
   const st = cardState();
+  if (st.n !== CARDS.length) { const seen = new Set(st.hist.map(x => x.i)); st.bag = [...CARDS.keys()].filter(k => !seen.has(k)); st.n = CARDS.length; for (let i = st.bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [st.bag[i], st.bag[j]] = [st.bag[j], st.bag[i]]; } }
   if (!st.bag.length) { st.bag = [...CARDS.keys()]; for (let i = st.bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [st.bag[i], st.bag[j]] = [st.bag[j], st.bag[i]]; } }
   const rec = { d: todayTW(), i: st.bag.pop() };
   st.hist = [rec, ...st.hist].slice(0, 400); store.set(cardKey(), st); return rec;
 }
-let cardFontReq = null;
-const cardFont = () => { if (!cardFontReq) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'fonts/iansui/iansui.css'; document.head.appendChild(l); cardFontReq = true; } };
+// 卡片是做好的圖片（cards/001.webp…），念獸另外疊一層：簡單模式不顯示
+const cardSrc = i => `cards/${String(i + 1).padStart(3, '0')}.webp`;
+const cardAlt = c => (c.t ? c.t + '：' : '') + c.b.replace(/\n/g, '') + (c.by ? '（' + (c.by === WL ? 'by ' + WL : c.by) + '）' : '');
 function cardFace(i, cls = '') {
-  const c = CARDS[i], [bg, ac] = CARD_TONES[i % CARD_TONES.length];
-  const sz = (c.b.replace(/\n/g, '').length + c.t.length > 50 ? ' long' : '') + (c.t.length > 8 ? ' ltitle' : '');
-  return `<div class="mcard${sz} ${cls}" style="--pc:${bg};--ac:${ac}"><span class="mc-tape" aria-hidden="true"></span>
-    <div class="mc-in">${c.t ? `<h3>${esc(c.t)}</h3>` : ''}<p>${esc(c.b).replace(/\n/g, '<br>')}</p>
-    <small>${c.by === WL ? 'by ' + WL : '— ' + esc(c.by) + ' —'}</small></div>
-    <div class="mc-foot">正念空間 · mindfulness space</div></div>`;
+  const c = CARDS[i];
+  return `<div class="mcard img ${cls}"><img class="mc-pic" src="${cardSrc(i)}" alt="${esc(cardAlt(c))}">${!simple() && c.cr ? `<img class="mc-cr" src="creatures/${esc(c.cr)}" alt="" aria-hidden="true">` : ''}</div>`;
 }
 const cardBack = (cls = '') => `<div class="mcard back ${cls}" aria-hidden="true"><div class="mc-backin"><img src="img/logo.png" alt=""><span>今天的正念小卡</span></div></div>`;
 function cardEntry() {
@@ -2155,7 +2224,6 @@ function cardEntry() {
   return `<a class="spacepill cardpill" href="#/card">${h ? `今天的正念小卡<b>「${esc((CARDS[h.i].t || CARDS[h.i].b).split('\n')[0].slice(0, 14))}」再看一次 ›</b>` : `今天還沒抽小卡<b>抽一張今天的正念小卡 ›</b>`}</a>`;
 }
 routes.card = () => {
-  cardFont();
   const h = todayCard();
   const past = cardState().hist.filter(x => x.d !== todayTW() && CARDS[x.i]).slice(0, 30);
   const head = `<div class="band"><div class="toprow"><button class="pill" data-act="back" style="padding:0 14px">‹ 返回</button></div><h1>今天的正念小卡</h1><div class="sub">${dayLabel(todayTW())}</div></div>`;
@@ -2172,27 +2240,14 @@ routes.card = () => {
     ${past.length ? `<h2 style="margin-top:14px">之前抽到的小卡</h2><div class="cardhist">${past.map(x => `<details class="card chist"><summary><span>${dayLabel(x.d).replace(/^.* · /, '')}</span><b>${esc((CARDS[x.i].t || CARDS[x.i].b).split('\n')[0])}</b></summary>${cardFace(x.i, 'small')}</details>`).join('')}</div>` : ''}
     <div style="height:8px"></div></div>`;
 };
-// 存成圖片：用 canvas 畫一張 1080×1350 的卡
+// 存成圖片：卡片圖＋念獸（簡單模式不加）
 async function cardImage(i) {
-  cardFont(); const c = CARDS[i];
-  try { await document.fonts.load('48px "Iansui"', c.t + c.b + c.by + '正念空間'); } catch {}
-  const [bg, ac] = CARD_TONES[i % CARD_TONES.length];
-  const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
-  g.fillStyle = '#e9efed'; g.fillRect(0, 0, W, H);
-  g.fillStyle = bg; g.fillRect(70, 90, W - 140, H - 180);
-  g.fillStyle = 'rgba(38,57,58,.07)'; for (let y = 150; y < H - 120; y += 36) for (let x = 106; x < W - 90; x += 36) { g.beginPath(); g.arc(x, y, 2, 0, 7); g.fill(); }
-  g.fillStyle = ac; g.globalAlpha = .55; g.fillRect(W / 2 - 150, 62, 300, 64); g.globalAlpha = 1;
-  const F = '"Iansui","Noto Sans TC",sans-serif'; g.textAlign = 'center'; g.fillStyle = '#26393a';
-  const NOSTART = '，。、；：？！」』）,.!?;:';
-  const wrap = (txt, size, maxW) => { g.font = size + 'px ' + F; const out = []; txt.split('\n').forEach(par => { let line = ''; for (const ch of par) { if (g.measureText(line + ch).width > maxW && line && !NOSTART.includes(ch)) { out.push(line); line = ch; } else line += ch; } out.push(line); }); return out; };
-  const bs = c.b.replace(/\n/g, '').length > 46 ? 44 : 50, ts = c.t.length > 8 ? 54 : 66;
-  const body = wrap(c.b, bs, W - 300), title = c.t ? wrap(c.t, ts, W - 300) : [];
-  const total = title.length * 92 + (title.length ? 40 : 0) + body.length * 82 + 110;
-  let y = Math.max(300, (H - total) / 2 + 40);
-  g.font = ts + 'px ' + F; title.forEach(l => { g.fillText(l, W / 2, y); y += ts + 26; }); if (title.length) { g.fillStyle = ac; g.fillRect(W / 2 - 60, y - 52, 120, 6); g.fillStyle = '#26393a'; y += 40; }
-  g.font = bs + 'px ' + F; body.forEach(l => { g.fillText(l, W / 2, y); y += bs + 32; });
-  g.font = '34px ' + F; g.fillStyle = '#5b6e6c'; y += 40; g.fillText(c.by === WL ? 'by ' + WL : '— ' + c.by + ' —', W / 2, y);
-  g.font = '30px "Noto Sans TC",sans-serif'; g.fillStyle = ac; g.fillText('正念空間 · mindfulness space', W / 2, H - 140);
+  const load = src => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; });
+  const c = CARDS[i], card = await load(cardSrc(i));
+  const cv = document.createElement('canvas'); cv.width = card.naturalWidth; cv.height = card.naturalHeight; const g = cv.getContext('2d');
+  g.drawImage(card, 0, 0);
+  if (!simple() && c.cr) { try { const cr = await load('creatures/' + c.cr); const W = cv.width, box = W * .21, s = box / Math.max(cr.naturalWidth, cr.naturalHeight), w = cr.naturalWidth * s, h = cr.naturalHeight * s;
+    g.drawImage(cr, W - W * .056 - box + (box - w) / 2, cv.height - cv.height * .0368 - h, w, h); } catch {} }
   return await new Promise(r => cv.toBlob(r, 'image/png'));
 }
 // ---------- 練習音檔：吳老師的引導影片（放在 YouTube，App 不佔空間） ----------
@@ -3088,7 +3143,7 @@ $app.addEventListener('click', async e => {
       setTimeout(() => { drawCard(); go('#/card?new=1'); }, reduce ? 50 : 1500); break;
     }
     case 'card-share': {
-      const blob = await cardImage(Number(b.dataset.i)); if (!blob) break;
+      let blob = null; try { blob = await cardImage(Number(b.dataset.i)); } catch {} if (!blob) { toast('圖片還沒準備好，再按一次試試'); break; }
       const file = new File([blob], '正念小卡.png', { type: 'image/png' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch {} }
       else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '正念小卡.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('圖片存好了'); }
