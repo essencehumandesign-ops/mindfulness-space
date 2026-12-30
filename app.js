@@ -628,6 +628,7 @@ routes.today = async () => {
       <button class="round" data-act="plus" aria-label="增加時間">+</button>
       <button class="chip sm ${T.off ? 'on' : ''}" aria-pressed="${T.off}" data-act="off">不提醒</button>
     </div>
+    <div class="quickmins" role="group" aria-label="快速選擇提醒時間">${QUICK_MIN.map(m => `<button class="chip sm ${!T.off && T.min === m ? 'on' : ''}" aria-pressed="${!T.off && T.min === m}" data-act="setmin" data-m="${m}">${m}</button>`).join('')}</div>
     <div class="row" style="gap:6px"><span class="hint">時間到</span>
       <button class="chip sm ${T.bell ? 'on' : ''}" aria-pressed="${T.bell}" data-act="bell">${T.bell ? '✓ ' : ''}鐘聲</button>
       <button class="chip sm ${T.buzz ? 'on' : ''}" aria-pressed="${T.buzz}" data-act="buzz">${T.buzz ? '✓ ' : ''}震動</button>
@@ -684,6 +685,10 @@ function currentWeek(k = S.klass) {
 
 // ---------- done (record) ----------
 let D = store.get('pending', null);
+const QUICK_MIN = [5, 10, 15, 20, 30, 45, 60];
+// 練習完成頁的快速選擇：往下修正時只列比碼錶少的時間
+const quickD = max => { const xs = QUICK_MIN.filter(m => max == null || m < max); if (max != null) xs.push(max);
+  return `<div class="quickmins" role="group" aria-label="快速選擇分鐘">${xs.map(m => `<button type="button" class="chip sm ${D.min === m ? 'on' : ''}" aria-pressed="${D.min === m}" data-act="dset" data-m="${m}">${max != null && m === max ? '原本 ' + m : m}</button>`).join('')}</div>`; };
 routes.done = () => {
   if (!D) return go('#/today');
   const t = S.types.find(x => x.id === D.type);
@@ -706,12 +711,14 @@ routes.done = () => {
       <div class="minbox big"><b id="dmin">${D.min}</b><span>分鐘</span></div>
       <span class="round" aria-hidden="true" style="visibility:hidden"></span>
     </div>
-    <div class="hint">${D.fixing ? '忘了按結束沒關係，按「−」減到你實際練習的時間。' : '這是計時器記下的時間。如果中間忘了按結束，可以按「−」往下修正，但不能增加。'}</div>` : `<div class="row">
+    ${quickD(D.maxMin)}
+    <div class="hint">${D.fixing ? '忘了按結束沒關係，按下面的數字，或按「−」減到你實際練習的時間。' : '這是計時器記下的時間。如果中間忘了按結束，可以往下修正，但不能增加。'}</div>` : `<div class="row">
       <button type="button" class="round" data-act="dminus" aria-label="減少一分鐘">−</button>
       <div class="minbox big"><b id="dmin">${D.min}</b><span>分鐘</span></div>
       <button type="button" class="round" data-act="dplus" aria-label="增加一分鐘">+</button>
     </div>
-    <div class="hint">直接記錄：填上你實際練習的分鐘數。</div>`}
+    ${quickD(null)}
+    <div class="hint">直接記錄：按一個最接近的數字，再用 − ＋ 微調。長按 − ＋ 會連續跳。</div>`}
     ${D.type === 'custom' ? `<label class="lab" for="dcname">練習名稱</label><input class="input" id="dcname" data-bind-d="custom" maxlength="30" value="${esc(D.custom || '')}" placeholder="例如：正念洗碗">` : ''}
     ${D.timedSec == null ? `<label class="lab" for="dtype">練習</label><select class="input" id="dtype" data-bind-d="type">${S.types.map(x => `<option value="${x.id}" ${x.id === D.type ? 'selected' : ''}>${esc(x.name_zh)}</option>`).join('')}</select>` : ''}
     <label class="lab" for="note" style="font-size:17px;margin-top:4px">一句觀察</label>
@@ -3095,6 +3102,14 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if (tourI >= 0 && e.key === 'Escape') endTour(); });
 
 // ---------- events ----------
+const syncDset = () => document.querySelectorAll('[data-act=dset]').forEach(x => { const on = +x.dataset.m === D.min; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+// 長按 − ＋：0.4 秒後開始連續跳，越按越快
+(() => { let t = null, n = 0; const stop = () => { clearTimeout(t); t = null; };
+  document.addEventListener('pointerdown', e => { const b = e.target.closest('.round[data-act]'); if (!b || !['minus', 'plus', 'dminus', 'dplus'].includes(b.dataset.act)) return;
+    const act = b.dataset.act; n = 0; stop();
+    const tick = () => { const el = document.querySelector(`.round[data-act="${act}"]`); if (!el) return stop(); el.click(); n++; t = setTimeout(tick, n < 6 ? 160 : n < 20 ? 90 : 50); };
+    t = setTimeout(tick, 400); });
+  ['pointerup', 'pointercancel', 'scroll'].forEach(ev => document.addEventListener(ev, stop, true)); })();
 const step = (m, d) => Math.max(1, Math.min(180, d > 0 ? (m < 10 ? m + 1 : m + 5) : (m <= 10 ? m - 1 : m - 5)));
 $app.addEventListener('input', e => {
   if (e.target.matches('.composer textarea')) { e.target.style.height = 'auto'; e.target.style.height = Math.min(160, e.target.scrollHeight) + 'px'; }
@@ -3235,8 +3250,11 @@ $app.addEventListener('click', async e => {
       D = { type: T.type, custom: T.custom, planned: null, timedSec: null, min: t ? t.suggested_min : 10, note: '', vis: 'class' };
       store.set('pending', D); go('#/done'); break;
     }
-    case 'dminus': D.min = Math.max(1, D.min - 1); store.set('pending', D); document.getElementById('dmin').textContent = D.min; break;
-    case 'dplus': D.min = Math.min(D.timedSec != null && !D.manual && D.maxMin ? D.maxMin : 600, D.min + 1); store.set('pending', D); document.getElementById('dmin').textContent = D.min; break;
+    case 'setmin': T.min = +b.dataset.m; T.off = false; saveT(); retrack(); rerender(); break;
+    case 'dset': { const m = +b.dataset.m, cap = D.timedSec != null && !D.manual && D.maxMin ? D.maxMin : 600; D.min = Math.max(1, Math.min(cap, m)); store.set('pending', D);
+      document.getElementById('dmin').textContent = D.min; document.querySelectorAll('[data-act=dset]').forEach(x => { const on = +x.dataset.m === D.min; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); break; }
+    case 'dminus': D.min = Math.max(1, D.min - 1); store.set('pending', D); document.getElementById('dmin').textContent = D.min; syncDset(); break;
+    case 'dplus': D.min = Math.min(D.timedSec != null && !D.manual && D.maxMin ? D.maxMin : 600, D.min + 1); store.set('pending', D); document.getElementById('dmin').textContent = D.min; syncDset(); break;
     case 'vis': D.vis = b.dataset.v; store.set('pending', D); rerender(); break;
     case 'post': D.post = D.post === +b.dataset.v ? null : +b.dataset.v; store.set('pending', D); rerender(); break;
     case 'alum': D.alum = b.checked; store.set('pending', D); break;

@@ -943,3 +943,7 @@ body:has(#sheet) .viewpill,body:has(#tour) .viewpill{display:none}
 .merow .cardicon .ci-front{transform:rotate(5deg) translate(5px,0)}
 .merow .cardicon .ci-dot{top:-5px;right:-2px;width:14px;height:14px}
 .merow .cardicon .ci-lab{bottom:-6px;font-size:12px}
+/* 快速選擇分鐘 */
+.quickmins{display:flex;flex-wrap:wrap;gap:6px}
+.quickmins .chip{min-width:48px;min-height:40px;justify-content:center}
+.round{touch-action:manipulation;-webkit-user-select:none;user-select:none}
